@@ -57,12 +57,36 @@
   #rotate-overlay.visible {
     display: flex;
   }
+  .rotate-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 22px;
+  }
+  .rotate-logo {
+    width: 112px; height: 112px;
+    border-radius: 24px;
+    border: 4px solid #fac000;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    margin-bottom: 12px;
+    background: #5c94fc;
+  }
+  .rotate-game-name {
+    font-size: 20px;
+    font-weight: 900;
+    letter-spacing: 1.5px;
+    color: #ffffff;
+    text-shadow: 0 3px 0 #000000;
+    margin: 0;
+  }
   .rotate-card {
     background: rgba(0, 0, 0, 0.78);
     border: 4px solid #fac000;
     border-radius: 14px;
-    padding: 24px 22px;
-    max-width: 320px;
+    padding: 20px 22px;
+    max-width: 310px;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
   }
   .rotate-icon {
@@ -93,6 +117,10 @@
 <body>
 <canvas id="game"></canvas>
 <div id="rotate-overlay" role="dialog" aria-live="polite" aria-label="Rotate device to landscape">
+  <div class="rotate-brand">
+    <img class="rotate-logo" src="./icons/icon-180.png" width="112" height="112" alt="Super Plumber Bros. logo">
+    <p class="rotate-game-name">SUPER PLUMBER BROS.</p>
+  </div>
   <div class="rotate-card">
     <svg class="rotate-icon" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <rect x="18" y="6" width="28" height="52" rx="6" stroke="#fac000" stroke-width="4" fill="#1a1a2e"/>
@@ -102,7 +130,7 @@
       <polyline points="49,36 51,43 57,40" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
     <p class="rotate-title">ROTATE TO LANDSCAPE</p>
-    <p class="rotate-sub">Turn your iPhone sideways to play Super Plumber Bros. in full-screen landscape mode.</p>
+    <p class="rotate-sub">Turn your iPhone sideways to play in full-screen landscape mode.</p>
   </div>
 </div>
 <script>
@@ -114,7 +142,8 @@
    audio -> polish.
    ================================================================ */
 /* ===================== CONFIG & 16-COLOR PALETTE ===================== */
-const VW = 960, VH = 540;            // virtual resolution
+let VW = 960;                       // dynamic virtual width (fills full landscape screen end-to-end)
+const VH = 540;                     // fixed virtual height (matches 17-tile level height)
 const TILE = 32;                    // tile size px
 const LEVEL_H_ROWS = 17;            // level height in rows (544px)
 const TIMER_RATE = 24;             // frames... handled via dt: 1 unit / 24 ticks
@@ -156,6 +185,7 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const rotateOverlay = document.getElementById('rotate-overlay');
 let viewScale = 1, viewX = 0, viewY = 0, dpr = 1;
+let safeInsetsV = { top: 0, right: 0, bottom: 0, left: 0 };
 let isPortraitBlocked = false;
 let appReady = false;
 const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
@@ -185,12 +215,29 @@ function resize() {
   canvas.style.width = w + 'px';
   canvas.style.height = h + 'px';
 
+  // Fill the entire landscape viewport end-to-end with zero black bars and zero distortion
+  if (w >= h) {
+    viewScale = h / VH;
+    VW = Math.max(640, Math.ceil(w / viewScale));
+    viewX = 0;
+    viewY = 0;
+  } else {
+    VW = 960;
+    viewScale = Math.min(w / VW, h / VH);
+    viewX = (w - VW * viewScale) / 2;
+    viewY = (h - VH * viewScale) / 2;
+  }
+
   const safe = readSafeInsets();
-  const availW = Math.max(1, w - safe.left - safe.right);
-  const availH = Math.max(1, h - safe.top - safe.bottom);
-  viewScale = Math.min(availW / VW, availH / VH);
-  viewX = safe.left + (availW - VW * viewScale) / 2;
-  viewY = safe.top + (availH - VH * viewScale) / 2;
+  safeInsetsV.top = Math.round(safe.top / viewScale);
+  safeInsetsV.right = Math.round(safe.right / viewScale);
+  safeInsetsV.bottom = Math.round(safe.bottom / viewScale);
+  safeInsetsV.left = Math.round(safe.left / viewScale);
+
+  if (appReady) {
+    view.w = VW;
+    if (typeof layoutVirtualButtons === 'function') layoutVirtualButtons();
+  }
 
   updateOrientationGate(w, h);
 }
@@ -396,7 +443,7 @@ const Input = {
 };
 let pendingTapAny = false;
 
-/* ---------- Virtual button layout (virtual 960x540 space) ---------- */
+/* ---------- Virtual button layout (dynamic VW x 540 space) ---------- */
 const VBtn = {
   left:  { x: 18,  y: 410, w: 100, h: 104 },
   right: { x: 126, y: 410, w: 100, h: 104 },
@@ -405,6 +452,27 @@ const VBtn = {
   run:   { cx: 764, cy: 494, r: 42 },
   pause: { x: 906, y: 10, w: 44, h: 38 }
 };
+
+function layoutVirtualButtons() {
+  const sl = safeInsetsV.left;
+  const sr = safeInsetsV.right;
+  const sb = Math.min(safeInsetsV.bottom, 28);
+
+  VBtn.left.x  = sl + 18;
+  VBtn.left.y  = 410 - sb;
+  VBtn.right.x = sl + 126;
+  VBtn.right.y = 410 - sb;
+  VBtn.down.x  = sl + 72;
+  VBtn.down.y  = 340 - sb;
+
+  VBtn.jump.cx = VW - sr - 86;
+  VBtn.jump.cy = 442 - sb;
+  VBtn.run.cx  = VW - sr - 196;
+  VBtn.run.cy  = 494 - sb;
+
+  VBtn.pause.x = VW - sr - 54;
+  VBtn.pause.y = 6;
+}
 
 function vbtnHit(b, x, y) {
   if (b.r !== undefined) {
@@ -2869,10 +2937,11 @@ function drawBackground(g, level) {
 
 function drawClouds(g, camX) {
   const off = -(camX * 0.15) % 480;
+  const count = Math.ceil(VW / 480) + 2;
   g.fillStyle = P.white;
-  for (let i = -1; i < 4; i++) {
+  for (let i = -1; i < count; i++) {
     const bx = off + i * 480 + 60;
-    const by = 60 + (i % 2) * 40;
+    const by = 60 + (Math.abs(i) % 2) * 40;
     cloud(g, bx, by, 1);
     cloud(g, bx + 220, by + 70, 0.7);
   }
@@ -2888,7 +2957,8 @@ function cloud(g, x, y, s) {
 
 function drawHills(g, camX, theme) {
   const off = -(camX * 0.3) % 640;
-  for (let i = -1; i < 3; i++) {
+  const count = Math.ceil(VW / 640) + 2;
+  for (let i = -1; i < count; i++) {
     const bx = off + i * 640;
     hill(g, bx + 120, VH - 32, 150, 90, P.green);
     hill(g, bx + 120, VH - 32, 150, 90, P.olive, true);
@@ -2917,8 +2987,9 @@ function hill(g, x, baseY, w, h, color, shadow) {
 
 function drawBushes(g, camX, theme) {
   const off = -(camX * 0.55) % 520;
+  const count = Math.ceil(VW / 520) + 2;
   g.fillStyle = P.green;
-  for (let i = -1; i < 3; i++) {
+  for (let i = -1; i < count; i++) {
     const bx = off + i * 520 + 260;
     bush(g, bx, VH - 30, 1);
   }
@@ -2961,8 +3032,9 @@ function drawFortressBg(g, camX, theme) {
 
   // distant fortress silhouette
   const off = -(camX * 0.25) % 240;
+  const count = Math.ceil(VW / 240) + 2;
   g.fillStyle = '#180000';
-  for (let i = -1; i < 6; i++) {
+  for (let i = -1; i < count; i++) {
     const bx = off + i * 240;
     g.fillRect(bx, VH - 200, 120, 200);
     // battlements
@@ -3428,32 +3500,36 @@ function drawHUD(g, world) {
   g.fillRect(0, 44, VW, 2);
 
   const yMid = 23;
+  const x0 = safeInsetsV.left + 16;
+  const x1 = VW - safeInsetsV.right - 72;
+  const span = Math.max(600, x1 - x0);
+  const colX = (frac) => Math.round(x0 + span * frac);
 
   // score
-  drawText(g, 'SCORE', 16, 6, 11, P.gray, 'left', 'top');
-  drawText(g, pad(game.score, 6), 16, 20, 17, P.white, 'left', 'top');
+  drawText(g, 'SCORE', colX(0.00), 6, 11, P.gray, 'left', 'top');
+  drawText(g, pad(game.score, 6), colX(0.00), 20, 17, P.white, 'left', 'top');
 
   // coins
-  drawCoinIcon(g, 150, yMid, 9);
-  drawText(g, '\u00d7' + pad(game.coins, 2), 164, yMid - 9, 16, P.white, 'left', 'middle');
+  drawCoinIcon(g, colX(0.17), yMid, 9);
+  drawText(g, '\u00d7' + pad(game.coins, 2), colX(0.17) + 14, yMid - 9, 16, P.white, 'left', 'middle');
 
   // world / level name
   const wname = lv.name || 'WORLD 1-1';
-  drawText(g, wname, 300, 6, 11, P.gray, 'left', 'top');
-  drawText(g, lv.sub || '', 300, 20, 13, P.yellow, 'left', 'top');
+  drawText(g, wname, colX(0.35), 6, 11, P.gray, 'left', 'top');
+  drawText(g, lv.sub || '', colX(0.35), 20, 13, P.yellow, 'left', 'top');
 
   // timer
   const t = Math.max(0, world.time);
   const tcol = t <= 100 ? (Math.floor(animTime * 4) % 2 ? P.red : P.orange) : P.white;
-  drawText(g, 'TIME', 470, 6, 11, P.gray, 'left', 'top');
-  drawText(g, formatTime(t), 470, 20, 17, tcol, 'left', 'top');
+  drawText(g, 'TIME', colX(0.56), 6, 11, P.gray, 'left', 'top');
+  drawText(g, formatTime(t), colX(0.56), 20, 17, tcol, 'left', 'top');
 
   // lives
-  drawLifeIcon(g, 600, yMid, 13);
-  drawText(g, '\u00d7' + game.lives, 616, yMid - 9, 16, P.white, 'left', 'middle');
+  drawLifeIcon(g, colX(0.72), yMid, 13);
+  drawText(g, '\u00d7' + game.lives, colX(0.72) + 16, yMid - 9, 16, P.white, 'left', 'middle');
 
   // power-up state
-  drawPowerState(g, world, 700);
+  drawPowerState(g, world, colX(0.84));
 
   // boss health bar
   if (lv.hasBoss) drawBossBar(g, world);
@@ -3602,8 +3678,8 @@ function drawTitle(g) {
 
   // hills
   g.fillStyle = P.green;
-  hill(g, 180, VH - 40, 260, 130, P.green);
-  hill(g, 780, VH - 40, 220, 110, P.green);
+  hill(g, VW * 0.19, VH - 40, 260, 130, P.green);
+  hill(g, VW * 0.81, VH - 40, 220, 110, P.green);
   // ground
   g.fillStyle = '#c84c0c';
   g.fillRect(0, VH - 40, VW, 40);
