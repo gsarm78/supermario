@@ -1996,46 +1996,52 @@
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
 
-  // Viewport transform state
+  // Viewport transform state (menu 960x540 vs portrait-zoomed gameplay)
   let dpr = 1;
   let viewScale = 1;
   let viewOffsetX = 0;
   let viewOffsetY = 0;
+  let playScale = 1;
+  let playOffsetX = 0;
+  let playOffsetY = 0;
+  let playViewW = CONFIG.WIDTH;
+  let isPortraitMode = false;
 
   // Screen-space responsive iPhone Virtual Buttons (CSS pixels)
   const TOUCH_BTNS = {
-    left:    { x: 0, y: 0, w: 68, h: 68, label: '<' },
-    right:   { x: 0, y: 0, w: 68, h: 68, label: '>' },
-    down:    { x: 0, y: 0, w: 68, h: 50, label: 'v' },
-    fire:    { x: 0, y: 0, w: 68, h: 68, label: 'RUN' },
-    jump:    { x: 0, y: 0, w: 84, h: 84, label: 'JMP' },
-    runjump: { x: 0, y: 0, w: 66, h: 48, label: 'R+J' },
-    pause:   { x: 0, y: 0, w: 46, h: 38, label: 'II' }
+    left:  { x: 0, y: 0, w: 60, h: 60, label: '<',   round: true },
+    right: { x: 0, y: 0, w: 60, h: 60, label: '>',   round: true },
+    down:  { x: 0, y: 0, w: 60, h: 46, label: 'v',   round: true },
+    fire:  { x: 0, y: 0, w: 58, h: 58, label: 'RUN', round: true },
+    jump:  { x: 0, y: 0, w: 72, h: 72, label: 'JMP', round: true },
+    mute:  { x: 0, y: 0, w: 46, h: 30, label: 'SFX', round: false },
+    pause: { x: 0, y: 0, w: 40, h: 30, label: 'II',  round: false }
   };
 
   function computeScreenTouchBtns(w, h) {
-    const isPortrait = h > w;
-    if (isPortrait) {
-      // Dedicated lower thumb-zone controller deck
-      const deckTop = viewOffsetY + CONFIG.HEIGHT * viewScale + 18;
-      const baseY = Math.max(deckTop, h - 190);
-      TOUCH_BTNS.left    = { x: 18,  y: baseY,      w: 66, h: 66, label: '<' };
-      TOUCH_BTNS.right   = { x: 96,  y: baseY,      w: 66, h: 66, label: '>' };
-      TOUCH_BTNS.down    = { x: 57,  y: baseY + 76, w: 66, h: 52, label: 'v' };
-      TOUCH_BTNS.jump    = { x: w - 100, y: baseY - 4,  w: 84, h: 84, label: 'JMP' };
-      TOUCH_BTNS.fire    = { x: w - 180, y: baseY + 12, w: 68, h: 68, label: 'RUN' };
-      TOUCH_BTNS.runjump = { x: w - 138, y: baseY + 88, w: 88, h: 46, label: 'R+J' };
-      TOUCH_BTNS.pause   = { x: w - 58,  y: 12,         w: 44, h: 36, label: 'II' };
+    isPortraitMode = h > w;
+    if (isPortraitMode) {
+      // Dedicated lower thumb-zone controller deck below the zoomed game view
+      const deckTop = playOffsetY + CONFIG.HEIGHT * playScale + 12;
+      const deckH = Math.max(150, h - deckTop);
+      const baseY = deckTop + Math.max(24, (deckH - 135) * 0.45);
+      TOUCH_BTNS.left  = { x: 18,         y: baseY,      w: 66, h: 66, label: '<',   round: true };
+      TOUCH_BTNS.right = { x: 96,         y: baseY,      w: 66, h: 66, label: '>',   round: true };
+      TOUCH_BTNS.down  = { x: 57,         y: baseY + 74, w: 66, h: 50, label: 'v',   round: true };
+      TOUCH_BTNS.jump  = { x: w - 98,     y: baseY + 4,  w: 80, h: 80, label: 'JMP', round: true };
+      TOUCH_BTNS.fire  = { x: w - 178,    y: baseY + 26, w: 66, h: 66, label: 'RUN', round: true };
+      TOUCH_BTNS.mute  = { x: w / 2 - 48, y: deckTop + 4, w: 46, h: 28, label: 'SFX', round: false };
+      TOUCH_BTNS.pause = { x: w / 2 + 4,  y: deckTop + 4, w: 44, h: 28, label: 'II',  round: false };
     } else {
-      // Landscape: hug outer left/right iPhone edges
-      const bot = h - 16;
-      TOUCH_BTNS.left    = { x: 16,  y: bot - 128, w: 68, h: 68, label: '<' };
-      TOUCH_BTNS.right   = { x: 94,  y: bot - 128, w: 68, h: 68, label: '>' };
-      TOUCH_BTNS.down    = { x: 55,  y: bot - 52,  w: 68, h: 46, label: 'v' };
-      TOUCH_BTNS.jump    = { x: w - 102, y: bot - 92,  w: 86, h: 86, label: 'JMP' };
-      TOUCH_BTNS.fire    = { x: w - 182, y: bot - 76,  w: 68, h: 68, label: 'RUN' };
-      TOUCH_BTNS.runjump = { x: w - 162, y: bot - 134, w: 72, h: 46, label: 'R+J' };
-      TOUCH_BTNS.pause   = { x: w - 58,  y: 12,        w: 44, h: 36, label: 'II' };
+      // Landscape: sleek circular buttons tucked into outer bottom corners
+      const bot = h - 10;
+      TOUCH_BTNS.left  = { x: 10,      y: bot - 108, w: 54, h: 54, label: '<',   round: true };
+      TOUCH_BTNS.right = { x: 72,      y: bot - 108, w: 54, h: 54, label: '>',   round: true };
+      TOUCH_BTNS.down  = { x: 41,      y: bot - 48,  w: 54, h: 42, label: 'v',   round: true };
+      TOUCH_BTNS.jump  = { x: w - 78,  y: bot - 76,  w: 68, h: 68, label: 'JMP', round: true };
+      TOUCH_BTNS.fire  = { x: w - 144, y: bot - 64,  w: 54, h: 54, label: 'RUN', round: true };
+      TOUCH_BTNS.mute  = { x: w - 100, y: 8,         w: 46, h: 28, label: 'SFX', round: false };
+      TOUCH_BTNS.pause = { x: w - 48,  y: 8,         w: 38, h: 28, label: 'II',  round: false };
     }
   }
 
@@ -2048,12 +2054,24 @@
       canvas.width = cw;
       canvas.height = ch;
     }
+    // Menu / WorldMap scale (960x540)
     viewScale = Math.min(rect.width / CONFIG.WIDTH, rect.height / CONFIG.HEIGHT);
     viewOffsetX = (rect.width - CONFIG.WIDTH * viewScale) * 0.5;
     viewOffsetY = (rect.height - CONFIG.HEIGHT * viewScale) * 0.5;
+
+    // Gameplay scale: in portrait, zoom to 480px width so canvas occupies ~55-62% of screen height
     if (rect.height > rect.width) {
-      viewOffsetY = Math.min(viewOffsetY, Math.max(14, rect.height * 0.08));
+      playViewW = 480;
+      playScale = Math.min(rect.width / playViewW, (rect.height * 0.66) / CONFIG.HEIGHT);
+      playOffsetX = (rect.width - playViewW * playScale) * 0.5;
+      playOffsetY = 6;
+    } else {
+      playViewW = CONFIG.WIDTH;
+      playScale = viewScale;
+      playOffsetX = viewOffsetX;
+      playOffsetY = viewOffsetY;
     }
+
     computeScreenTouchBtns(rect.width, rect.height);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
@@ -2087,9 +2105,16 @@
 
   function toVirtualCoords(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
+    if (screen === 'title' || screen === 'worldmap') {
+      return {
+        x: (clientX - rect.left - viewOffsetX) / viewScale,
+        y: (clientY - rect.top - viewOffsetY) / viewScale
+      };
+    }
+    const uiScale = playViewW / CONFIG.WIDTH;
     return {
-      x: (clientX - rect.left - viewOffsetX) / viewScale,
-      y: (clientY - rect.top - viewOffsetY) / viewScale
+      x: ((clientX - rect.left - playOffsetX) / playScale) / uiScale,
+      y: ((clientY - rect.top - playOffsetY) / playScale) / uiScale
     };
   }
 
@@ -2099,8 +2124,19 @@
   }
 
   function hitTestTouchBtn(sx, sy) {
-    const pad = 10; // Generous iPhone thumb hitbox padding
-    for (const [name, b] of Object.entries(TOUCH_BTNS)) {
+    // Continuous D-pad rocker zone (zero-drop left<->right thumb slide)
+    const dpadMinX = TOUCH_BTNS.left.x - 14;
+    const dpadMaxX = TOUCH_BTNS.right.x + TOUCH_BTNS.right.w + 14;
+    const dpadMinY = TOUCH_BTNS.left.y - 14;
+    const dpadMaxY = TOUCH_BTNS.down.y + TOUCH_BTNS.down.h + 14;
+    if (sx >= dpadMinX && sx <= dpadMaxX && sy >= dpadMinY && sy <= dpadMaxY) {
+      if (sy >= TOUCH_BTNS.down.y - 2) return 'down';
+      const midX = (TOUCH_BTNS.left.x + TOUCH_BTNS.left.w + TOUCH_BTNS.right.x) * 0.5;
+      return sx < midX ? 'left' : 'right';
+    }
+    const pad = 10;
+    for (const name of ['jump', 'fire', 'mute', 'pause']) {
+      const b = TOUCH_BTNS[name];
       if (sx >= b.x - pad && sx <= b.x + b.w + pad && sy >= b.y - pad && sy <= b.y + b.h + pad) {
         return name;
       }
@@ -2421,29 +2457,45 @@
     restart: { x: 350, y: 355, w: 260, h: 40, label: 'RESTART (R)' }
   };
 
+  function getPauseBtns() {
+    if (isPortraitMode) {
+      return {
+        resume:  { x: 90,  y: 170, w: 300, h: 52, label: 'RESUME (ENTER)' },
+        bgm:     { x: 90,  y: 234, w: 144, h: 52, label: 'BGM' },
+        sfx:     { x: 246, y: 234, w: 144, h: 52, label: 'SFX' },
+        opacity: { x: 90,  y: 298, w: 300, h: 52, label: 'CTRL OPACITY' },
+        restart: { x: 90,  y: 362, w: 300, h: 52, label: 'RESTART (R)' }
+      };
+    }
+    return PAUSE_BTNS;
+  }
+
   function handlePauseMenuClick(vx, vy) {
-    if (vx >= PAUSE_BTNS.resume.x && vx <= PAUSE_BTNS.resume.x + PAUSE_BTNS.resume.w &&
-        vy >= PAUSE_BTNS.resume.y && vy <= PAUSE_BTNS.resume.y + PAUSE_BTNS.resume.h) {
+    const pb = getPauseBtns();
+    const px = isPortraitMode ? vx * (playViewW / CONFIG.WIDTH) : vx;
+    const py = isPortraitMode ? vy * (playViewW / CONFIG.WIDTH) : vy;
+    if (px >= pb.resume.x && px <= pb.resume.x + pb.resume.w &&
+        py >= pb.resume.y && py <= pb.resume.y + pb.resume.h) {
       screen = 'playing';
       return true;
     }
-    if (vx >= PAUSE_BTNS.bgm.x && vx <= PAUSE_BTNS.bgm.x + PAUSE_BTNS.bgm.w &&
-        vy >= PAUSE_BTNS.bgm.y && vy <= PAUSE_BTNS.bgm.y + PAUSE_BTNS.bgm.h) {
+    if (px >= pb.bgm.x && px <= pb.bgm.x + pb.bgm.w &&
+        py >= pb.bgm.y && py <= pb.bgm.y + pb.bgm.h) {
       AudioFX.toggleBGM();
       return true;
     }
-    if (vx >= PAUSE_BTNS.sfx.x && vx <= PAUSE_BTNS.sfx.x + PAUSE_BTNS.sfx.w &&
-        vy >= PAUSE_BTNS.sfx.y && vy <= PAUSE_BTNS.sfx.y + PAUSE_BTNS.sfx.h) {
+    if (px >= pb.sfx.x && px <= pb.sfx.x + pb.sfx.w &&
+        py >= pb.sfx.y && py <= pb.sfx.y + pb.sfx.h) {
       AudioFX.toggleSFX();
       return true;
     }
-    if (vx >= PAUSE_BTNS.opacity.x && vx <= PAUSE_BTNS.opacity.x + PAUSE_BTNS.opacity.w &&
-        vy >= PAUSE_BTNS.opacity.y && vy <= PAUSE_BTNS.opacity.y + PAUSE_BTNS.opacity.h) {
+    if (px >= pb.opacity.x && px <= pb.opacity.x + pb.opacity.w &&
+        py >= pb.opacity.y && py <= pb.opacity.y + pb.opacity.h) {
       touchOpacity = touchOpacity < 0.35 ? 0.42 : (touchOpacity < 0.6 ? 0.7 : 0.25);
       return true;
     }
-    if (vx >= PAUSE_BTNS.restart.x && vx <= PAUSE_BTNS.restart.x + PAUSE_BTNS.restart.w &&
-        vy >= PAUSE_BTNS.restart.y && vy <= PAUSE_BTNS.restart.y + PAUSE_BTNS.restart.h) {
+    if (px >= pb.restart.x && px <= pb.restart.x + pb.restart.w &&
+        py >= pb.restart.y && py <= pb.restart.y + pb.restart.h) {
       startNewRun();
       return true;
     }
@@ -2532,6 +2584,7 @@
     }
     const sc = toScreenCoords(e.clientX, e.clientY);
     const btn = hitTestTouchBtn(sc.x, sc.y);
+    if (btn === 'mute') { AudioFX.toggleMute(); return; }
     if (btn === 'pause') {
       if (screen === 'playing') screen = 'paused';
       else if (screen === 'paused') screen = 'playing';
@@ -2586,7 +2639,9 @@
       }
       const sc = toScreenCoords(t.clientX, t.clientY);
       const btn = hitTestTouchBtn(sc.x, sc.y);
-      if (btn === 'pause') {
+      if (btn === 'mute') {
+        AudioFX.toggleMute();
+      } else if (btn === 'pause') {
         if (screen === 'playing') screen = 'paused';
         else if (screen === 'paused') screen = 'playing';
       } else {
@@ -3559,8 +3614,8 @@
 
     updateParticles(dt);
 
-    // Camera follow (deadzone + smoothing, clamped to level bounds)
-    const targetCamX = Math.max(0, Math.min(level.cols * CONFIG.TILE - CONFIG.WIDTH, player.x - CONFIG.WIDTH * 0.38));
+    // Camera follow (uses playViewW so portrait mode centers Mario cleanly)
+    const targetCamX = Math.max(0, Math.min(level.cols * CONFIG.TILE - playViewW, player.x - playViewW * 0.38));
     camX += (targetCamX - camX) * Math.min(1, dt * 8);
 
     const maxCamY = Math.max(0, level.rows * CONFIG.TILE - CONFIG.HEIGHT);
@@ -3624,13 +3679,19 @@
     ctx.fillStyle = P.BLACK;
     ctx.fillRect(0, 0, rect.width, rect.height);
 
-    ctx.save();
-    ctx.translate(viewOffsetX, viewOffsetY);
-    ctx.scale(viewScale, viewScale);
+    const isMenu = screen === 'title' || screen === 'worldmap';
+    const ox = isMenu ? viewOffsetX : playOffsetX;
+    const oy = isMenu ? viewOffsetY : playOffsetY;
+    const sc = isMenu ? viewScale : playScale;
+    const vw = isMenu ? CONFIG.WIDTH : playViewW;
 
-    // Clip to 960x540 virtual screen
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.scale(sc, sc);
+
+    // Clip to active virtual viewport
     ctx.beginPath();
-    ctx.rect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+    ctx.rect(0, 0, vw, CONFIG.HEIGHT);
     ctx.clip();
 
     if (screen === 'title') {
@@ -3639,7 +3700,14 @@
       renderWorldMap();
     } else {
       renderWorld();
-      renderHUD();
+      if (isPortraitMode) {
+        renderHUDPortrait();
+      } else {
+        renderHUD();
+      }
+      const uiScale = vw / CONFIG.WIDTH;
+      ctx.save();
+      ctx.scale(uiScale, uiScale);
       if (bossBannerTimer > 0) {
         ctx.fillStyle = P.BLACK;
         ctx.globalAlpha = 0.78;
@@ -3651,9 +3719,11 @@
         drawBitmapText(ctx, 'WARNING: GIANT BOWSER!', CONFIG.WIDTH / 2, 139, 2.5, P.RED, 'center', true);
       }
       if (screen === 'intro') renderIntroOverlay();
-      else if (screen === 'paused') renderPausedOverlay();
+      else if (screen === 'paused' && !isPortraitMode) renderPausedOverlay();
       else if (screen === 'gameover') renderGameOverOverlay();
       else if (screen === 'victory') renderVictoryOverlay();
+      ctx.restore();
+      if (screen === 'paused' && isPortraitMode) renderPausedOverlay();
     }
 
     if (fadeAlpha > 0) {
@@ -3974,6 +4044,17 @@
     }
     drawPlayer(ctx, player, globalTime);
 
+    // Contextual "v PIPE" prompt when standing on warp/exit pipe
+    const pipeRef = level.warpPipe || level.exitPipe;
+    if (pipeRef && player.onGround) {
+      const px = pipeRef.col * CONFIG.TILE;
+      const py = pipeRef.topRow * CONFIG.TILE;
+      if (Math.abs(player.x + player.w / 2 - (px + 32)) < 26 && Math.abs(player.y + player.h - py) < 8) {
+        const bob = Math.sin(globalTime * 6) * 3;
+        drawBitmapText(ctx, 'V PIPE', player.x + player.w / 2, player.y - 20 + bob, 1.5, P.YELLOW_LIGHT, 'center', true);
+      }
+    }
+
     // Particles
     for (const pt of particles) {
       if (pt.text) {
@@ -4020,15 +4101,35 @@
       ctx.fillStyle = PALETTE_LIST[Math.floor(globalTime * 16) % PALETTE_LIST.length];
       ctx.fillRect(112, 35, 116 * (player.starTimer / CONFIG.STAR_DURATION), 4);
     }
+  }
 
-    // Mute pill button
-    const muted = AudioFX.isMuted();
-    ctx.fillStyle = muted ? P.RED : P.GREEN_DARK;
-    ctx.fillRect(848, 12, 46, 26);
-    ctx.strokeStyle = P.WHITE;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(848, 12, 46, 26);
-    drawBitmapText(ctx, muted ? 'OFF' : 'SFX', 871, 20, 1.5, P.WHITE, 'center', false);
+  function renderHUDPortrait() {
+    // Native 480px-wide 2-row Portrait HUD (2x larger & sharper on iPhone)
+    ctx.fillStyle = P.BLACK;
+    ctx.globalAlpha = 0.68;
+    ctx.fillRect(0, 0, playViewW, 56);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = P.GRAY;
+    ctx.fillRect(0, 55, playViewW, 1);
+
+    drawBitmapText(ctx, `SCR ${String(score).padStart(6, '0')}`, 10, 8, 2, P.WHITE, 'left', true);
+    ctx.fillStyle = P.GOLD;
+    ctx.beginPath();
+    ctx.ellipse(180, 15, 5, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    drawBitmapText(ctx, `×${String(coins).padStart(2, '0')}`, 190, 8, 2, P.GOLD, 'left', true);
+    drawBitmapText(ctx, `T:${String(Math.ceil(timer)).padStart(3, '0')}`, 275, 8, 2, timer < 60 ? P.RED : P.WHITE, 'left', true);
+    drawBitmapText(ctx, `♥×${lives}`, 395, 8, 2, P.RED, 'left', true);
+
+    drawBitmapText(ctx, level.name, 10, 32, 1.5, P.WHITE, 'left', true);
+    const stateLabel = player.state.toUpperCase();
+    drawBitmapText(ctx, stateLabel, 260, 32, 1.5, player.state === 'fire' ? P.ORANGE : P.GREEN_LIGHT, 'left', true);
+    if (player.starTimer > 0) {
+      ctx.fillStyle = P.BLACK;
+      ctx.fillRect(340, 33, 120, 8);
+      ctx.fillStyle = PALETTE_LIST[Math.floor(globalTime * 16) % PALETTE_LIST.length];
+      ctx.fillRect(342, 35, 116 * (player.starTimer / CONFIG.STAR_DURATION), 4);
+    }
   }
 
   function renderIntroOverlay() {
@@ -4095,19 +4196,21 @@
   }
 
   function renderPausedOverlay() {
+    const w = isPortraitMode ? playViewW : CONFIG.WIDTH;
     ctx.fillStyle = P.BLACK;
     ctx.globalAlpha = 0.72;
-    ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+    ctx.fillRect(0, 0, w, CONFIG.HEIGHT);
     ctx.globalAlpha = 1;
-    drawBitmapText(ctx, 'PAUSED', CONFIG.WIDTH / 2, 145, 5, P.GOLD, 'center', true);
+    drawBitmapText(ctx, 'PAUSED', w / 2, isPortraitMode ? 95 : 145, isPortraitMode ? 4 : 5, P.GOLD, 'center', true);
 
+    const pb = getPauseBtns();
     const opPct = Math.round(touchOpacity * 100);
     const btns = [
-      { ...PAUSE_BTNS.resume, text: PAUSE_BTNS.resume.label },
-      { ...PAUSE_BTNS.bgm, text: AudioFX.isBGMMuted() ? 'BGM: OFF' : 'BGM: ON' },
-      { ...PAUSE_BTNS.sfx, text: AudioFX.isSFXMuted() ? 'SFX: OFF' : 'SFX: ON' },
-      { ...PAUSE_BTNS.opacity, text: `CTRL OPACITY: ${opPct}%` },
-      { ...PAUSE_BTNS.restart, text: PAUSE_BTNS.restart.label }
+      { ...pb.resume, text: pb.resume.label },
+      { ...pb.bgm, text: AudioFX.isBGMMuted() ? 'BGM: OFF' : 'BGM: ON' },
+      { ...pb.sfx, text: AudioFX.isSFXMuted() ? 'SFX: OFF' : 'SFX: ON' },
+      { ...pb.opacity, text: `OPACITY: ${opPct}%` },
+      { ...pb.restart, text: pb.restart.label }
     ];
     for (const b of btns) {
       ctx.fillStyle = P.BROWN_DARK;
@@ -4115,7 +4218,7 @@
       ctx.strokeStyle = P.GOLD;
       ctx.lineWidth = 2;
       ctx.strokeRect(b.x, b.y, b.w, b.h);
-      drawBitmapText(ctx, b.text, b.x + b.w / 2, b.y + 13, 2, P.WHITE, 'center', true);
+      drawBitmapText(ctx, b.text, b.x + b.w / 2, b.y + Math.floor((b.h - 14) / 2), 2, P.WHITE, 'center', true);
     }
   }
 
@@ -4153,21 +4256,34 @@
 
   function renderTouchControls() {
     ctx.save();
+    const baseOp = isPortraitMode ? touchOpacity : touchOpacity * 0.72;
     for (const [name, b] of Object.entries(TOUCH_BTNS)) {
       const active = !!pointerButtons[name];
-      ctx.globalAlpha = active ? Math.min(0.9, touchOpacity + 0.3) : touchOpacity;
+      ctx.globalAlpha = active ? Math.min(0.85, baseOp + 0.35) : baseOp;
       ctx.fillStyle = active ? P.GOLD : P.BLACK;
-      ctx.fillRect(b.x, b.y, b.w, b.h);
       ctx.strokeStyle = active ? P.YELLOW_LIGHT : P.WHITE;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(b.x, b.y, b.w, b.h);
-      ctx.globalAlpha = 0.95;
-      drawBitmapText(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2 - 7, 2, P.WHITE, 'center', false);
+      ctx.lineWidth = 1.5;
+      if (b.round) {
+        const cx = b.x + b.w / 2;
+        const cy = b.y + b.h / 2;
+        const rx = b.w / 2;
+        const ry = b.h / 2;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        ctx.strokeRect(b.x, b.y, b.w, b.h);
+      }
+      const label = name === 'mute' ? (AudioFX.isMuted() ? 'OFF' : 'SFX') : b.label;
+      ctx.globalAlpha = active ? 0.98 : (isPortraitMode ? 0.9 : 0.7);
+      drawBitmapText(ctx, label, b.x + b.w / 2, b.y + b.h / 2 - 6, 1.8, P.WHITE, 'center', false);
     }
     const rect = canvas.getBoundingClientRect();
     if (rect.height > rect.width) {
-      ctx.globalAlpha = 0.45;
-      drawBitmapText(ctx, 'ROTATE FOR WIDESCREEN', rect.width / 2, rect.height - 20, 1.5, P.WHITE, 'center', false);
+      ctx.globalAlpha = 0.4;
+      drawBitmapText(ctx, 'ROTATE FOR WIDESCREEN', rect.width / 2, rect.height - 18, 1.5, P.WHITE, 'center', false);
     }
     ctx.restore();
   }
