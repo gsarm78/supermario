@@ -4037,10 +4037,17 @@ function drawWorldScene(g, world) {
 }
 
 function render() {
-  // base transform: virtual 960x540 -> canvas (device pixels + letterbox)
-  ctx.setTransform(dpr * viewScale, 0, 0, dpr * viewScale, dpr * viewX, dpr * viewY);
+  // clear the entire physical canvas (including letterbox margins)
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, VW, VH);
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // base transform + clip to virtual 960x540 viewport so nothing bleeds into letterbox bars
+  ctx.save();
+  ctx.setTransform(dpr * viewScale, 0, 0, dpr * viewScale, dpr * viewX, dpr * viewY);
+  ctx.beginPath();
+  ctx.rect(0, 0, VW, VH);
+  ctx.clip();
 
   const world = game.world;
 
@@ -4078,6 +4085,7 @@ function render() {
   }
 
   transition.draw(ctx);
+  ctx.restore();
 }
 
 /* ---------- main loop ---------- */
