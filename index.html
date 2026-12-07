@@ -157,6 +157,7 @@ const ctx = canvas.getContext('2d');
 const rotateOverlay = document.getElementById('rotate-overlay');
 let viewScale = 1, viewX = 0, viewY = 0, dpr = 1;
 let isPortraitBlocked = false;
+let appReady = false;
 const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
 
 function readSafeInsets() {
@@ -169,7 +170,7 @@ function updateOrientationGate(w, h) {
   const shouldBlock = isTouchDevice && h > w && Math.min(w, h) <= 1024;
   isPortraitBlocked = shouldBlock;
   if (rotateOverlay) rotateOverlay.classList.toggle('visible', shouldBlock);
-  if (shouldBlock && typeof game !== 'undefined' && game.state === 'play' && typeof setPaused === 'function') {
+  if (shouldBlock && appReady && game.state === 'play' && typeof setPaused === 'function') {
     setPaused(true);
   }
 }
@@ -611,13 +612,13 @@ document.addEventListener('visibilitychange', () => {
     for (const k in keyDownState) keyDownState[k] = false;
     for (const k in vstate) vstate[k] = false;
     touchAssign.clear();
-    if (typeof game !== 'undefined' && game.state === 'play' && typeof setPaused === 'function') setPaused(true);
+    if (appReady && game.state === 'play' && typeof setPaused === 'function') setPaused(true);
   }
 });
 window.addEventListener('pagehide', () => {
   for (const k in vstate) vstate[k] = false;
   touchAssign.clear();
-  if (typeof game !== 'undefined' && game.state === 'play' && typeof setPaused === 'function') setPaused(true);
+  if (appReady && game.state === 'play' && typeof setPaused === 'function') setPaused(true);
 });
 
 /* ---------- Aggregate per-frame input ---------- */
@@ -4095,6 +4096,7 @@ function frame(now) {
 
 /* ---------- boot ---------- */
 function init() {
+  appReady = true;
   LevelMgr.buildAll();
   resize();
   // start on the title screen

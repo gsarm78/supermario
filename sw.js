@@ -1,5 +1,5 @@
 /* Super Plumber Bros. — Offline Service Worker (GitHub Pages / iOS PWA) */
-const CACHE_NAME = 'super-plumber-bros-v1';
+const CACHE_NAME = 'super-plumber-bros-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -36,19 +36,16 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests (e.g. launching from iOS Home Screen offline)
+  // Navigation requests: network-first when online (gets updates), instant cache fallback when offline
   if (req.mode === 'navigate') {
     event.respondWith(
-      caches.match('./index.html').then((cached) => {
-        const networkFetch = fetch(req).then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
-          }
-          return res;
-        }).catch(() => cached);
-        return cached || networkFetch;
-      })
+      fetch(req).then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+        }
+        return res;
+      }).catch(() => caches.match('./index.html'))
     );
     return;
   }
