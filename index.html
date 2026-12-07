@@ -133,7 +133,7 @@
   // 2. PERSISTENCE (localStorage with try/catch)
   // =========================================================================
   function defaultSave() {
-    return { highScore: 0, bestCoins: 0, unlockedLevels: 1, totalCoins: 0, runs: 0, levelStars: {} };
+    return { highScore: 0, bestCoins: 0, unlockedLevels: 1, totalCoins: 0, runs: 0, levelStars: {}, levelTimes: {} };
   }
 
   function loadSave() {
@@ -147,7 +147,8 @@
         unlockedLevels: Math.max(1, Number(parsed.unlockedLevels) || 1),
         totalCoins: Number(parsed.totalCoins) || 0,
         runs: Number(parsed.runs) || 0,
-        levelStars: (parsed.levelStars && typeof parsed.levelStars === 'object') ? parsed.levelStars : {}
+        levelStars: (parsed.levelStars && typeof parsed.levelStars === 'object') ? parsed.levelStars : {},
+        levelTimes: (parsed.levelTimes && typeof parsed.levelTimes === 'object') ? parsed.levelTimes : {}
       };
     } catch (_) {
       return defaultSave();
@@ -167,7 +168,8 @@
   // =========================================================================
   const AudioFX = (() => {
     let ctx = null;
-    let muted = false;
+    let bgmMuted = false;
+    let sfxMuted = false;
 
     function ensureCtx() {
       if (!ctx) {
@@ -180,8 +182,8 @@
       return ctx;
     }
 
-    function tone(freqStart, freqEnd, dur, type = 'square', gainVal = 0.14, delay = 0) {
-      if (muted) return;
+    function tone(freqStart, freqEnd, dur, type = 'square', gainVal = 0.14, delay = 0, isBgm = false) {
+      if (isBgm ? bgmMuted : sfxMuted) return;
       const ac = ensureCtx();
       if (!ac) return;
       const t0 = ac.currentTime + delay;
@@ -201,7 +203,7 @@
     }
 
     function noise(dur, gainVal = 0.14, delay = 0) {
-      if (muted) return;
+      if (sfxMuted) return;
       const ac = ensureCtx();
       if (!ac) return;
       const sampleRate = ac.sampleRate;
@@ -250,22 +252,35 @@
 
     return {
       unlock() { ensureCtx(); },
-      toggleMute() { muted = !muted; return muted; },
-      isMuted() { return muted; },
-      updateBGM(dt, theme, isStar, active) {
-        if (muted || !active || !ctx || ctx.state !== 'running') return;
+      toggleMute() {
+        const next = !(bgmMuted && sfxMuted);
+        bgmMuted = next;
+        sfxMuted = next;
+        return next;
+      },
+      toggleBGM() { bgmMuted = !bgmMuted; return bgmMuted; },
+      toggleSFX() { sfxMuted = !sfxMuted; return sfxMuted; },
+      isMuted() { return bgmMuted && sfxMuted; },
+      isBGMMuted() { return bgmMuted; },
+      isSFXMuted() { return sfxMuted; },
+      updateBGM(dt, theme, isStar, active, hurry = false) {
+        if (bgmMuted || !active || !ctx || ctx.state !== 'running') return;
         const key = isStar ? 'star' : (BGM_TRACKS[theme] ? theme : 'overworld');
         const tr = BGM_TRACKS[key];
+        const tempo = hurry ? tr.tempo / 1.35 : tr.tempo;
         bgmTimer -= dt;
         if (bgmTimer <= 0) {
-          bgmTimer = tr.tempo;
+          bgmTimer = tempo;
           const idx = bgmStep % tr.lead.length;
           const lf = tr.lead[idx];
           const bf = tr.bass[idx % tr.bass.length];
-          if (lf > 0) tone(lf, lf, tr.tempo * 0.82, 'square', 0.045);
-          if (bf > 0) tone(bf, bf, tr.tempo * 0.85, 'triangle', 0.055);
+          if (lf > 0) tone(lf, lf, tempo * 0.82, 'square', 0.045, 0, true);
+          if (bf > 0) tone(bf, bf, tempo * 0.85, 'triangle', 0.055, 0, true);
           bgmStep++;
         }
+      },
+      hurry() {
+        [523, 659, 784, 1046].forEach((n, i) => tone(n, n, 0.07, 'square', 0.12, i * 0.06));
       },
       jump() {
         tone(220, 560, 0.14, 'square', 0.11);
@@ -623,7 +638,33 @@
     }
   }
 
+  const TILE_ATLAS = Object.create(null);
+  function isStaticAtlasTile(tile) {
+    return tile === T.GROUND || tile === T.BRICK || tile === T.MULTI_COIN || tile === T.USED ||
+           tile === T.PIPE_TL || tile === T.PIPE_TR || tile === T.PIPE_BL || tile === T.PIPE_BR ||
+           tile === T.WARP_TL || tile === T.WARP_TR || tile === T.FORTRESS || tile === T.BRIDGE ||
+           tile === T.FLAGPOLE;
+  }
+
   function drawTile(ctx, tile, sx, sy, hasGroundAbove, time, theme) {
+    if (isStaticAtlasTile(tile)) {
+      const key = `${theme}:${tile}:${hasGroundAbove ? 1 : 0}`;
+      let cached = TILE_ATLAS[key];
+      if (!cached) {
+        cached = document.createElement('canvas');
+        cached.width = CONFIG.TILE;
+        cached.height = CONFIG.TILE;
+        const octx = cached.getContext('2d');
+        drawTileUncached(octx, tile, 0, 0, hasGroundAbove, 0, theme);
+        TILE_ATLAS[key] = cached;
+      }
+      ctx.drawImage(cached, sx, sy);
+      return;
+    }
+    drawTileUncached(ctx, tile, sx, sy, hasGroundAbove, time, theme);
+  }
+
+  function drawTileUncached(ctx, tile, sx, sy, hasGroundAbove, time, theme) {
     const s = CONFIG.TILE;
     if (tile === T.GROUND) {
       if (theme === 'underground') {
@@ -2122,8 +2163,13 @@
   let coins = 0;
   let levelCoins = 0;
   let lives = 3;
+  let deaths = 0;
   let timer = 300;
   let timerAccum = 0;
+  let hurryPlayed = false;
+  let bossBannerTimer = 0;
+  let bossBannerShown = false;
+  let touchOpacity = 0.42;
   let runElapsed = 0;
   let introTimer = 0;
   let globalTime = 0;
@@ -2181,6 +2227,9 @@
     if (timer >= 150) stars++;
     const prev = save.levelStars[lvlId] || 0;
     if (stars > prev) save.levelStars[lvlId] = stars;
+    const clearTime = Math.max(1, Math.round((level.timer - timer) * 0.4));
+    const prevTime = save.levelTimes[lvlId];
+    if (!prevTime || clearTime < prevTime) save.levelTimes[lvlId] = clearTime;
     writeSave(save);
   }
 
@@ -2244,6 +2293,9 @@
     mainLevelBackup = null;
     timer = level.timer;
     timerAccum = 0;
+    hurryPlayed = false;
+    bossBannerTimer = 0;
+    bossBannerShown = false;
     if (!useCheckpoint) {
       checkpointReached = false;
       levelCoins = 0;
@@ -2342,6 +2394,7 @@
     score = 0;
     coins = 0;
     lives = 3;
+    deaths = 0;
     runElapsed = 0;
     save.runs++;
     writeSave(save);
@@ -2350,10 +2403,22 @@
     introTimer = 3.0;
   }
 
+  const WORLD_MAP_NODES = [
+    { id: 1, label: '1-1', x: 140, y: 310, world: 1 },
+    { id: 2, label: '1-2', x: 250, y: 240, world: 1 },
+    { id: 3, label: '1-3', x: 360, y: 310, world: 1 },
+    { id: 4, label: '1-4', x: 470, y: 240, world: 1 },
+    { id: 5, label: '2-1', x: 600, y: 310, world: 2 },
+    { id: 6, label: '2-2', x: 710, y: 240, world: 2 },
+    { id: 7, label: '2-3', x: 820, y: 280, world: 2 }
+  ];
+
   const PAUSE_BTNS = {
-    resume:  { x: 360, y: 245, w: 240, h: 42, label: 'RESUME (ENTER)' },
-    mute:    { x: 360, y: 300, w: 240, h: 42, label: 'SOUND (M)' },
-    restart: { x: 360, y: 355, w: 240, h: 42, label: 'RESTART (R)' }
+    resume:  { x: 350, y: 205, w: 260, h: 40, label: 'RESUME (ENTER)' },
+    bgm:     { x: 350, y: 255, w: 125, h: 40, label: 'BGM' },
+    sfx:     { x: 485, y: 255, w: 125, h: 40, label: 'SFX' },
+    opacity: { x: 350, y: 305, w: 260, h: 40, label: 'CTRL OPACITY' },
+    restart: { x: 350, y: 355, w: 260, h: 40, label: 'RESTART (R)' }
   };
 
   function handlePauseMenuClick(vx, vy) {
@@ -2362,9 +2427,19 @@
       screen = 'playing';
       return true;
     }
-    if (vx >= PAUSE_BTNS.mute.x && vx <= PAUSE_BTNS.mute.x + PAUSE_BTNS.mute.w &&
-        vy >= PAUSE_BTNS.mute.y && vy <= PAUSE_BTNS.mute.y + PAUSE_BTNS.mute.h) {
-      AudioFX.toggleMute();
+    if (vx >= PAUSE_BTNS.bgm.x && vx <= PAUSE_BTNS.bgm.x + PAUSE_BTNS.bgm.w &&
+        vy >= PAUSE_BTNS.bgm.y && vy <= PAUSE_BTNS.bgm.y + PAUSE_BTNS.bgm.h) {
+      AudioFX.toggleBGM();
+      return true;
+    }
+    if (vx >= PAUSE_BTNS.sfx.x && vx <= PAUSE_BTNS.sfx.x + PAUSE_BTNS.sfx.w &&
+        vy >= PAUSE_BTNS.sfx.y && vy <= PAUSE_BTNS.sfx.y + PAUSE_BTNS.sfx.h) {
+      AudioFX.toggleSFX();
+      return true;
+    }
+    if (vx >= PAUSE_BTNS.opacity.x && vx <= PAUSE_BTNS.opacity.x + PAUSE_BTNS.opacity.w &&
+        vy >= PAUSE_BTNS.opacity.y && vy <= PAUSE_BTNS.opacity.y + PAUSE_BTNS.opacity.h) {
+      touchOpacity = touchOpacity < 0.35 ? 0.42 : (touchOpacity < 0.6 ? 0.7 : 0.25);
       return true;
     }
     if (vx >= PAUSE_BTNS.restart.x && vx <= PAUSE_BTNS.restart.x + PAUSE_BTNS.restart.w &&
@@ -2375,6 +2450,23 @@
     return false;
   }
 
+  function handleWorldMapPointer(vx, vy) {
+    for (const node of WORLD_MAP_NODES) {
+      if (node.id <= save.unlockedLevels && Math.hypot(vx - node.x, vy - node.y) <= 32) {
+        if (selectedStartLevel === node.id) {
+          startNewRun(selectedStartLevel);
+        } else {
+          selectedStartLevel = node.id;
+          AudioFX.coin();
+        }
+        return;
+      }
+    }
+    if (vx >= 360 && vx <= 600 && vy >= 430 && vy <= 480) {
+      startNewRun(selectedStartLevel);
+    }
+  }
+
   function handleActionKey(code) {
     AudioFX.unlock();
     if (code === 'KeyM') {
@@ -2382,6 +2474,11 @@
       return;
     }
     if (screen === 'title') {
+      if (code === 'Enter' || code === 'Space') {
+        if (save.unlockedLevels > 1) screen = 'worldmap';
+        else startNewRun(1);
+      }
+    } else if (screen === 'worldmap') {
       if (code === 'ArrowLeft' || code === 'KeyA') {
         selectedStartLevel = selectedStartLevel <= 1 ? save.unlockedLevels : selectedStartLevel - 1;
       } else if (code === 'ArrowRight' || code === 'KeyD') {
@@ -2416,18 +2513,8 @@
   });
 
   function handleTitlePointer(vx, vy) {
-    // Level selector arrows on title screen (x: 310..350 & 610..650, y: 245..280)
-    if (save.unlockedLevels > 1 && vy >= 245 && vy <= 282) {
-      if (vx >= 300 && vx <= 360) {
-        selectedStartLevel = selectedStartLevel <= 1 ? save.unlockedLevels : selectedStartLevel - 1;
-        return;
-      }
-      if (vx >= 600 && vx <= 660) {
-        selectedStartLevel = selectedStartLevel >= save.unlockedLevels ? 1 : selectedStartLevel + 1;
-        return;
-      }
-    }
-    startNewRun(selectedStartLevel);
+    if (save.unlockedLevels > 1) screen = 'worldmap';
+    else startNewRun(1);
   }
 
   // Mouse handlers (paired 1:1 with touch handlers)
@@ -2435,6 +2522,7 @@
     AudioFX.unlock();
     const { x, y } = toVirtualCoords(e.clientX, e.clientY);
     if (screen === 'title') { handleTitlePointer(x, y); return; }
+    if (screen === 'worldmap') { handleWorldMapPointer(x, y); return; }
     if (screen === 'gameover' || screen === 'victory') { startNewRun(1); return; }
     if (screen === 'paused' && handlePauseMenuClick(x, y)) return;
     // HUD Mute pill hit test (848..892, 12..38)
@@ -2477,7 +2565,15 @@
       if (t) {
         const { x, y } = toVirtualCoords(t.clientX, t.clientY);
         handleTitlePointer(x, y);
-      } else startNewRun(selectedStartLevel);
+      } else startNewRun(1);
+      return;
+    }
+    if (screen === 'worldmap') {
+      const t = e.changedTouches[0];
+      if (t) {
+        const { x, y } = toVirtualCoords(t.clientX, t.clientY);
+        handleWorldMapPointer(x, y);
+      }
       return;
     }
     if (screen === 'gameover' || screen === 'victory') { startNewRun(1); return; }
@@ -2657,6 +2753,7 @@
     player.vy = -480;
     player.vx = 0;
     lives--;
+    deaths++;
     triggerShake(8, 0.3);
     spawnParticles(player.x + player.w / 2, player.y + player.h / 2, P.GOLD, 12, 200);
     AudioFX.gameover();
@@ -2787,7 +2884,14 @@
 
     if (screen !== 'playing') return;
 
-    AudioFX.updateBGM(dt, level.theme, player && player.starTimer > 0, !player.dead);
+    const hurry = !level.isBonus && timer <= 60;
+    AudioFX.updateBGM(dt, level.theme, player && player.starTimer > 0, !player.dead, hurry);
+    if (bossBannerTimer > 0) bossBannerTimer = Math.max(0, bossBannerTimer - dt);
+    if (level.id === 7 && !bossBannerShown && player.x >= 106 * CONFIG.TILE) {
+      bossBannerShown = true;
+      bossBannerTimer = 2.2;
+      triggerShake(6, 0.35);
+    }
     runElapsed += dt;
 
     // Update block bump animations
@@ -2807,6 +2911,11 @@
       if (timerAccum >= 24 / 60) {
         timerAccum -= 24 / 60;
         timer = Math.max(0, timer - 1);
+        if (timer === 60 && !hurryPlayed) {
+          hurryPlayed = true;
+          AudioFX.hurry();
+          spawnFloatingText(player.x, player.y - 20, 'HURRY UP!', P.RED);
+        }
         if (timer === 0 && !player.dead) {
           killPlayer();
         }
@@ -3472,6 +3581,10 @@
     AudioFX.bosshit();
     triggerShake(8, 0.25);
     spawnParticles(bowser.x + bowser.w / 2, bowser.y + bowser.h / 2, P.ORANGE, 12, 220);
+    if (!bowser.isMini && bowser.hp === 2) {
+      spawnFloatingText(bowser.x + bowser.w / 2, bowser.y - 26, 'ENRAGED!', P.RED);
+      triggerShake(12, 0.4);
+    }
 
     if (bowser.hp <= 0) {
       bowser.alive = false;
@@ -3522,9 +3635,21 @@
 
     if (screen === 'title') {
       renderTitle();
+    } else if (screen === 'worldmap') {
+      renderWorldMap();
     } else {
       renderWorld();
       renderHUD();
+      if (bossBannerTimer > 0) {
+        ctx.fillStyle = P.BLACK;
+        ctx.globalAlpha = 0.78;
+        ctx.fillRect(180, 120, 600, 56);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = P.RED;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(180, 120, 600, 56);
+        drawBitmapText(ctx, 'WARNING: GIANT BOWSER!', CONFIG.WIDTH / 2, 139, 2.5, P.RED, 'center', true);
+      }
       if (screen === 'intro') renderIntroOverlay();
       else if (screen === 'paused') renderPausedOverlay();
       else if (screen === 'gameover') renderGameOverOverlay();
@@ -3595,17 +3720,15 @@
     // Best records & Level Select
     drawBitmapText(ctx, `BEST SCORE: ${save.highScore}   BEST COINS: ${save.bestCoins}`, CONFIG.WIDTH / 2, 204, 2, P.YELLOW_LIGHT, 'center', true);
     if (save.unlockedLevels > 1) {
-      const st = save.levelStars[selectedStartLevel] || 0;
-      const starStr = `${'*'.repeat(st)}${'-'.repeat(3 - st)}`;
-      drawBitmapText(ctx, `<  LEVEL ${selectedStartLevel}/7  [${starStr}]  >`, CONFIG.WIDTH / 2, 252, 2, P.GREEN_LIGHT, 'center', true);
-      drawBitmapText(ctx, 'LEFT/RIGHT TO SELECT LEVEL', CONFIG.WIDTH / 2, 276, 1.5, P.WHITE, 'center', true);
+      drawBitmapText(ctx, `UNLOCKED LEVELS: ${save.unlockedLevels}/7`, CONFIG.WIDTH / 2, 240, 2, P.GREEN_LIGHT, 'center', true);
+      if (Math.floor(globalTime * 2.5) % 2 === 0) {
+        drawBitmapText(ctx, 'TAP SCREEN FOR WORLD MAP', CONFIG.WIDTH / 2, 290, 2, P.WHITE, 'center', true);
+      }
     } else {
       drawBitmapText(ctx, `UNLOCKED LEVELS: ${save.unlockedLevels}/7`, CONFIG.WIDTH / 2, 236, 2, P.GREEN_LIGHT, 'center', true);
-    }
-
-    // Blinking PRESS START
-    if (Math.floor(globalTime * 2.5) % 2 === 0) {
-      drawBitmapText(ctx, 'PRESS ENTER / SPACE OR TAP TO START', CONFIG.WIDTH / 2, 304, 2, P.WHITE, 'center', true);
+      if (Math.floor(globalTime * 2.5) % 2 === 0) {
+        drawBitmapText(ctx, 'TAP SCREEN TO START', CONFIG.WIDTH / 2, 290, 2, P.WHITE, 'center', true);
+      }
     }
 
     // Controls box
@@ -3919,16 +4042,71 @@
     drawBitmapText(ctx, String(count), CONFIG.WIDTH / 2, 310, 5, P.GOLD, 'center', true);
   }
 
+  function renderWorldMap() {
+    drawSkyAndScenery(ctx, globalTime * 20, 'overworld', globalTime);
+    ctx.fillStyle = P.BLACK;
+    ctx.globalAlpha = 0.45;
+    ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+    ctx.globalAlpha = 1;
+
+    drawBitmapText(ctx, 'WORLD MAP - TAP STAGE', CONFIG.WIDTH / 2, 46, 3, P.GOLD, 'center', true);
+    drawBitmapText(ctx, 'WORLD 1', 280, 145, 2, P.GREEN_LIGHT, 'center', true);
+    drawBitmapText(ctx, 'WORLD 2', 710, 145, 2, P.ORANGE, 'center', true);
+
+    ctx.strokeStyle = P.WHITE;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (let i = 0; i < WORLD_MAP_NODES.length; i++) {
+      const n = WORLD_MAP_NODES[i];
+      if (i === 0) ctx.moveTo(n.x, n.y);
+      else ctx.lineTo(n.x, n.y);
+    }
+    ctx.stroke();
+
+    for (const n of WORLD_MAP_NODES) {
+      const unlocked = n.id <= save.unlockedLevels;
+      const selected = n.id === selectedStartLevel;
+      ctx.fillStyle = selected ? P.GOLD : (unlocked ? P.GREEN : P.GRAY);
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, selected ? 26 : 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = selected ? P.WHITE : P.BLACK;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      drawBitmapText(ctx, n.label, n.x, n.y - 7, 2, unlocked ? P.WHITE : P.BLACK, 'center', false);
+      if (unlocked) {
+        const st = save.levelStars[n.id] || 0;
+        const starStr = `${'*'.repeat(st)}${'-'.repeat(3 - st)}`;
+        drawBitmapText(ctx, starStr, n.x, n.y + 30, 1.5, P.YELLOW_LIGHT, 'center', true);
+      }
+    }
+
+    const st = save.levelStars[selectedStartLevel] || 0;
+    const bt = save.levelTimes[selectedStartLevel];
+    const info = `STAGE ${WORLD_MAP_NODES[selectedStartLevel - 1].label}  STARS:${st}/3` + (bt ? `  BEST:${bt}S` : '');
+    drawBitmapText(ctx, info, CONFIG.WIDTH / 2, 385, 2, P.WHITE, 'center', true);
+
+    ctx.fillStyle = P.BROWN;
+    ctx.fillRect(360, 430, 240, 50);
+    ctx.strokeStyle = P.GOLD;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(360, 430, 240, 50);
+    drawBitmapText(ctx, 'PLAY', CONFIG.WIDTH / 2, 448, 2, P.WHITE, 'center', true);
+  }
+
   function renderPausedOverlay() {
     ctx.fillStyle = P.BLACK;
     ctx.globalAlpha = 0.72;
     ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
     ctx.globalAlpha = 1;
-    drawBitmapText(ctx, 'PAUSED', CONFIG.WIDTH / 2, 175, 5, P.GOLD, 'center', true);
+    drawBitmapText(ctx, 'PAUSED', CONFIG.WIDTH / 2, 145, 5, P.GOLD, 'center', true);
 
+    const opPct = Math.round(touchOpacity * 100);
     const btns = [
       { ...PAUSE_BTNS.resume, text: PAUSE_BTNS.resume.label },
-      { ...PAUSE_BTNS.mute, text: AudioFX.isMuted() ? 'SOUND: OFF (M)' : 'SOUND: ON (M)' },
+      { ...PAUSE_BTNS.bgm, text: AudioFX.isBGMMuted() ? 'BGM: OFF' : 'BGM: ON' },
+      { ...PAUSE_BTNS.sfx, text: AudioFX.isSFXMuted() ? 'SFX: OFF' : 'SFX: ON' },
+      { ...PAUSE_BTNS.opacity, text: `CTRL OPACITY: ${opPct}%` },
       { ...PAUSE_BTNS.restart, text: PAUSE_BTNS.restart.label }
     ];
     for (const b of btns) {
@@ -3937,7 +4115,7 @@
       ctx.strokeStyle = P.GOLD;
       ctx.lineWidth = 2;
       ctx.strokeRect(b.x, b.y, b.w, b.h);
-      drawBitmapText(ctx, b.text, b.x + b.w / 2, b.y + 14, 2, P.WHITE, 'center', true);
+      drawBitmapText(ctx, b.text, b.x + b.w / 2, b.y + 13, 2, P.WHITE, 'center', true);
     }
   }
 
@@ -3964,18 +4142,20 @@
         ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
       }
     }
-    drawBitmapText(ctx, 'VICTORY! BOWSER DEFEATED!', CONFIG.WIDTH / 2, 140, 3, P.GOLD, 'center', true);
-    drawBitmapText(ctx, `FINAL SCORE: ${score}`, CONFIG.WIDTH / 2, 220, 3, P.WHITE, 'center', true);
-    drawBitmapText(ctx, `COINS: ${coins}   TIME: ${runElapsed.toFixed(1)}S`, CONFIG.WIDTH / 2, 270, 2, P.GREEN_LIGHT, 'center', true);
-    drawBitmapText(ctx, `BEST SCORE: ${save.highScore}`, CONFIG.WIDTH / 2, 310, 2, P.YELLOW_LIGHT, 'center', true);
-    drawBitmapText(ctx, 'PRESS R OR TAP TO PLAY AGAIN', CONFIG.WIDTH / 2, 370, 2, P.WHITE, 'center', true);
+    const rank = (score >= 25000 && deaths === 0) ? 'S' : (score >= 18000 ? 'A' : (score >= 10000 ? 'B' : 'C'));
+    drawBitmapText(ctx, 'VICTORY! BOWSER DEFEATED!', CONFIG.WIDTH / 2, 125, 3, P.GOLD, 'center', true);
+    drawBitmapText(ctx, `RANK: ${rank}`, CONFIG.WIDTH / 2, 175, 4, rank === 'S' ? P.YELLOW_LIGHT : P.GREEN_LIGHT, 'center', true);
+    drawBitmapText(ctx, `FINAL SCORE: ${score}`, CONFIG.WIDTH / 2, 235, 3, P.WHITE, 'center', true);
+    drawBitmapText(ctx, `COINS: ${coins}   TIME: ${runElapsed.toFixed(1)}S`, CONFIG.WIDTH / 2, 280, 2, P.GREEN_LIGHT, 'center', true);
+    drawBitmapText(ctx, `BEST SCORE: ${save.highScore}`, CONFIG.WIDTH / 2, 315, 2, P.YELLOW_LIGHT, 'center', true);
+    drawBitmapText(ctx, 'TAP TO PLAY AGAIN', CONFIG.WIDTH / 2, 370, 2, P.WHITE, 'center', true);
   }
 
   function renderTouchControls() {
     ctx.save();
     for (const [name, b] of Object.entries(TOUCH_BTNS)) {
       const active = !!pointerButtons[name];
-      ctx.globalAlpha = active ? 0.72 : 0.42;
+      ctx.globalAlpha = active ? Math.min(0.9, touchOpacity + 0.3) : touchOpacity;
       ctx.fillStyle = active ? P.GOLD : P.BLACK;
       ctx.fillRect(b.x, b.y, b.w, b.h);
       ctx.strokeStyle = active ? P.YELLOW_LIGHT : P.WHITE;
@@ -3984,7 +4164,18 @@
       ctx.globalAlpha = 0.95;
       drawBitmapText(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2 - 7, 2, P.WHITE, 'center', false);
     }
+    const rect = canvas.getBoundingClientRect();
+    if (rect.height > rect.width) {
+      ctx.globalAlpha = 0.45;
+      drawBitmapText(ctx, 'ROTATE FOR WIDESCREEN', rect.width / 2, rect.height - 20, 1.5, P.WHITE, 'center', false);
+    }
     ctx.restore();
+  }
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
   }
 
   // =========================================================================
