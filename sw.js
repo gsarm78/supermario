@@ -1,5 +1,5 @@
 /* Super Plumber Bros. — Offline Service Worker (GitHub Pages / iOS PWA) */
-const CACHE_NAME = 'super-plumber-bros-v9';
+const CACHE_NAME = 'super-plumber-bros-v11';
 const CORE_ASSETS = [
   './',
   './index.html',

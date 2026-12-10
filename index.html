@@ -200,6 +200,7 @@
    audio -> polish.
    ================================================================ */
 /* ===================== CONFIG & 16-COLOR PALETTE ===================== */
+const BUILD_VERSION = 'v11';
 let VW = 960;                       // dynamic virtual width (fills full landscape screen end-to-end)
 const VH = 540;                     // fixed virtual height (matches 17-tile level height)
 const TILE = 32;                    // tile size px
@@ -352,30 +353,95 @@ function flashSprite(key, w, h, drawFn) {
 
 /* ===================== PERSISTENCE ===================== */
 const SAVE_KEY = 'mario.best';
+const TOUCH_SCALES = { S: 0.84, M: 1.0, L: 1.18 };
+const TOUCH_ALPHAS = { LOW: 0.24, MED: 0.42, HIGH: 0.66 };
+const TOUCH_SCALE_ORDER = ['S', 'M', 'L'];
+const TOUCH_ALPHA_ORDER = ['LOW', 'MED', 'HIGH'];
+
 function loadSave() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));
     if (s && typeof s === 'object') {
+      const starCoins = {};
+      if (s.starCoins && typeof s.starCoins === 'object') {
+        for (const k in s.starCoins) {
+          const arr = s.starCoins[k];
+          if (Array.isArray(arr)) starCoins[k] = [!!arr[0], !!arr[1], !!arr[2]];
+        }
+      }
+      const levelBestTimes = {};
+      if (s.levelBestTimes && typeof s.levelBestTimes === 'object') {
+        for (const k in s.levelBestTimes) {
+          const v = +s.levelBestTimes[k];
+          if (v > 0 && isFinite(v)) levelBestTimes[k] = v;
+        }
+      }
+      let activeRun = null;
+      if (s.activeRun && typeof s.activeRun === 'object' && typeof s.activeRun.mainLevel === 'number') {
+        activeRun = {
+          mainLevel: clamp(s.activeRun.mainLevel | 0, 0, 11),
+          lives: clamp(s.activeRun.lives | 0, 1, 99),
+          score: Math.max(0, s.activeRun.score | 0),
+          coins: Math.max(0, s.activeRun.coins | 0),
+          power: clamp(s.activeRun.power | 0, 0, 2),
+          checkpointReached: !!s.activeRun.checkpointReached,
+          runElapsedMs: Math.max(0, +s.activeRun.runElapsedMs || 0)
+        };
+      }
       return {
         highScore: s.highScore | 0,
         bestCoins: s.bestCoins | 0,
         totalCoins: s.totalCoins | 0,
         unlockedLevels: clamp(s.unlockedLevels | 0, 1, 12),
         runs: s.runs | 0,
-        bestTime: +s.bestTime || 0
+        bestTime: +s.bestTime || 0,
+        muted: !!s.muted,
+        touchScale: TOUCH_SCALES[s.touchScale] ? s.touchScale : 'M',
+        touchAlpha: TOUCH_ALPHAS[s.touchAlpha] ? s.touchAlpha : 'MED',
+        starCoins,
+        levelBestTimes,
+        activeRun
       };
     }
   } catch (e) { /* storage unavailable */ }
-  return { highScore: 0, bestCoins: 0, totalCoins: 0, unlockedLevels: 1, runs: 0, bestTime: 0 };
+  return {
+    highScore: 0, bestCoins: 0, totalCoins: 0, unlockedLevels: 1, runs: 0, bestTime: 0,
+    muted: false, touchScale: 'M', touchAlpha: 'MED',
+    starCoins: {}, levelBestTimes: {}, activeRun: null
+  };
 }
 let saveData = loadSave();
 function persistSave() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(saveData)); } catch (e) { /* ignore */ }
 }
 
+function getLevelStarCoins(mainIdx) {
+  const arr = saveData.starCoins[String(mainIdx)];
+  return Array.isArray(arr) ? [!!arr[0], !!arr[1], !!arr[2]] : [false, false, false];
+}
+function getTotalStarCoins() {
+  let n = 0;
+  for (let i = 0; i < 12; i++) {
+    const a = getLevelStarCoins(i);
+    if (a[0]) n++;
+    if (a[1]) n++;
+    if (a[2]) n++;
+  }
+  return n;
+}
+function formatClearTime(sec) {
+  if (!sec || !isFinite(sec)) return '--:--';
+  const totalTenths = Math.round(sec * 10);
+  const tenths = totalTenths % 10;
+  const totalSec = Math.floor(totalTenths / 10);
+  const mm = Math.floor(totalSec / 60);
+  const ss = totalSec % 60;
+  return mm + ':' + pad(ss, 2) + '.' + tenths;
+}
+
 /* ===================== GLOBAL GAME OBJECT ===================== */
 const game = {
-  state: 'title',          // title|intro|play|paused|dying|levelclear|gameover|victory
+  state: 'title',          // title|levelselect|intro|play|paused|dying|levelclear|gameover|victory
   stateTime: 0,
   level: 1,
   lives: START_LIVES,
@@ -386,6 +452,12 @@ const game = {
   elapsed: 0,              // real elapsed run time (ms) for game over screen
   runStart: 0,
   levelStart: 0,
+  levelElapsed: 0,         // active play seconds in current level (for per-level best time)
+  isNewBestTime: false,
+  checkpointReached: false,
+  levelStarCoins: [false, false, false],
+  levelSelectIdx: 0,
+  pauseCursor: 0,
   countdown: 3,
   paused: false,
   flash: 0,                // white hit flash intensity
@@ -395,63 +467,152 @@ const game = {
   world: null              // current World instance (set by startLevel)
 };
 /* ===================== AUDIO ENGINE (Web Audio API, no files) ===================== */
+// Tiny 1-sample silent PCM WAV to switch iOS Safari out of the hardware-muted ambient channel
+const SILENT_WAV_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 const Sound = {
   ctx: null,
   master: null,
-  enabled: true,
+  enabled: !saveData.muted,
+  _iosAudio: null,
+  _iosUnlocked: false,
+
+  _setAudioSession() {
+    if (navigator.audioSession) {
+      try { navigator.audioSession.type = 'playback'; } catch (e) {}
+    }
+  },
 
   init() {
-    if (this.ctx) return;
+    if (this.ctx && this.ctx.state !== 'closed') return;
     try {
+      this._setAudioSession();
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       this.ctx = new AC();
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.42;
+      this.master.gain.setValueAtTime(this.enabled ? 0.48 : 0, this.ctx.currentTime);
       this.master.connect(this.ctx.destination);
-    } catch (e) { this.ctx = null; }
+    } catch (e) { this.ctx = null; this.master = null; }
   },
-  resume() {
-    if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
+
+  unlock() {
+    this._setAudioSession();
+    this.init();
+    if (!this.ctx) return;
+
+    // Unlock iOS media playback channel once inside a user gesture (allows sound even with silent switch on)
+    if (!this._iosUnlocked && typeof Audio !== 'undefined') {
+      try {
+        if (!this._iosAudio) {
+          this._iosAudio = new Audio(SILENT_WAV_URI);
+          this._iosAudio.setAttribute('playsinline', '');
+          this._iosAudio.playsInline = true;
+          this._iosAudio.volume = 0.01;
+        }
+        const p = this._iosAudio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => { this._iosUnlocked = true; }).catch(() => {});
+        } else {
+          this._iosUnlocked = true;
+        }
+      } catch (e) {}
+    }
+
+    // Resume from both 'suspended' and iOS Safari's 'interrupted' state
+    if (this.ctx.state !== 'running') {
+      try {
+        this.ctx.resume().catch(() => {});
+        // Synchronous 1-sample silent buffer kick required by WebKit to unlock hardware output
+        const b = this.ctx.createBuffer(1, 1, 22050);
+        const src = this.ctx.createBufferSource();
+        src.buffer = b;
+        src.connect(this.ctx.destination);
+        src.start(0);
+      } catch (e) {}
+    }
+
+    if (this.master) {
+      try {
+        this.master.gain.setValueAtTime(this.enabled ? 0.48 : 0, this.ctx.currentTime);
+      } catch (e) {}
     }
   },
+
+  setMuted(muted) {
+    this.enabled = !muted;
+    saveData.muted = !!muted;
+    if (this.ctx && this.master) {
+      try {
+        this.master.gain.setValueAtTime(this.enabled ? 0.48 : 0, this.ctx.currentTime);
+      } catch (e) {
+        this.master.gain.value = this.enabled ? 0.48 : 0;
+      }
+    }
+    persistSave();
+  },
+
+  resume() {
+    this.unlock();
+  },
+
   now() { return this.ctx ? this.ctx.currentTime : 0; },
+
+  _schedule(fn) {
+    if (!this.enabled) return;
+    if (!this.ctx || this.ctx.state === 'closed') this.init();
+    if (!this.ctx || !this.master) return;
+    if (this.ctx.state === 'running') {
+      try { fn(); } catch (e) {}
+    } else {
+      this.ctx.resume().then(() => {
+        if (this.enabled && this.ctx && this.ctx.state === 'running') {
+          try { fn(); } catch (e) {}
+        }
+      }).catch(() => {});
+    }
+  },
 
   // Basic oscillator voice with pitch slide + exponential envelope
   tone(type, f0, f1, dur, vol, when = 0, curve = 'exp') {
-    if (!this.ctx || !this.enabled) return;
-    const t = this.now() + when;
-    const o = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(Math.max(20, f0), t);
-    if (curve === 'exp' && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-    else if (f1 !== f0) o.frequency.linearRampToValueAtTime(Math.max(20, f1), t + dur);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(this.master);
-    o.start(t); o.stop(t + dur + 0.02);
+    this._schedule(() => {
+      const safeDur = Math.max(0.015, dur);
+      const attack = Math.min(0.008, safeDur * 0.35);
+      const t = this.now() + Math.max(0, when);
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(Math.max(20, f0), t);
+      if (curve === 'exp' && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + safeDur);
+      else if (f1 !== f0) o.frequency.linearRampToValueAtTime(Math.max(20, f1), t + safeDur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + safeDur);
+      o.connect(g); g.connect(this.master);
+      o.onended = () => { try { o.disconnect(); g.disconnect(); } catch (e) {} };
+      o.start(t); o.stop(t + safeDur + 0.02);
+    });
   },
 
   // Filtered noise voice
   noise(dur, vol, freq = 1200, q = 0.7, when = 0, type = 'lowpass') {
-    if (!this.ctx || !this.enabled) return;
-    const t = this.now() + when;
-    const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    const f = this.ctx.createBiquadFilter();
-    f.type = type; f.frequency.value = freq; f.Q.value = q;
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f); f.connect(g); g.connect(this.master);
-    src.start(t); src.stop(t + dur + 0.02);
+    this._schedule(() => {
+      const safeDur = Math.max(0.015, dur);
+      const t = this.now() + Math.max(0, when);
+      const len = Math.max(1, Math.floor(this.ctx.sampleRate * safeDur));
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const f = this.ctx.createBiquadFilter();
+      f.type = type; f.frequency.value = freq; f.Q.value = q;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(Math.max(0.0002, vol), t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + safeDur);
+      src.connect(f); f.connect(g); g.connect(this.master);
+      src.onended = () => { try { src.disconnect(); f.disconnect(); g.disconnect(); } catch (e) {} };
+      src.start(t); src.stop(t + safeDur + 0.02);
+    });
   },
 
   /* ---------- Individual SFX ---------- */
@@ -480,12 +641,22 @@ const Sound = {
   bossRoar()  { this.tone('sawtooth', 90, 45, 0.5, 0.26); this.noise(0.45, 0.2, 400, 0.6); },
   fireballShoot() { this.tone('square', 700, 300, 0.08, 0.11); },
   pipe()      { this.tone('square', 220, 90, 0.28, 0.14); this.tone('square', 140, 60, 0.3, 0.1, 0.05); },
+  checkpoint(){ [523, 659, 784, 1047].forEach((f, i) => this.tone('square', f, f, 0.1, 0.14, i * 0.065)); },
+  starCoin()  { [784, 988, 1319, 1568].forEach((f, i) => this.tone('triangle', f, f * 1.01, 0.12, 0.16, i * 0.06)); this.tone('square', 1568, 2093, 0.18, 0.11, 0.18); },
+  uiClick()   { this.tone('square', 720, 960, 0.05, 0.09); },
   victory()   { [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => this.tone('square', f, f, 0.16, 0.14, i * 0.11)); [262, 330, 392].forEach((f, i) => this.tone('triangle', f, f, 0.5, 0.08, i * 0.22)); }
 };
+
+function toggleMute() {
+  Sound.init();
+  Sound.resume();
+  Sound.setMuted(Sound.enabled);
+  if (Sound.enabled) Sound.uiClick();
+}
 /* ===================== INPUT SYSTEM ===================== */
 /* Every mouse handler has a matching touch handler and vice versa. */
 const Input = {
-  // Action state, OR-ed from keyboard and pointer sources
+  // Action state, OR-ed from keyboard, gamepad, and pointer sources
   left: false, right: false, up: false, down: false,
   jump: false, run: false,
   jumpHeld: false,
@@ -493,10 +664,17 @@ const Input = {
   jumpPressed: false,
   firePressed: false,
   startPressed: false,
+  confirmPressed: false,
+  enterPressed: false,
   restartPressed: false,
   pausePressed: false,
+  backPressed: false,
+  mutePressed: false,
+  levelSelectPressed: false,
+  menuLeft: false, menuRight: false, menuUp: false, menuDown: false,
   anyPressed: false,
   touchMode: isTouchDevice,
+  gamepadConnected: false,
   pointer: { x: 0, y: 0, down: false }
 };
 let pendingTapAny = false;
@@ -508,28 +686,51 @@ const VBtn = {
   down:  { x: 72,  y: 340, w: 100, h: 58 },
   jump:  { cx: 874, cy: 442, r: 54 },
   run:   { cx: 764, cy: 494, r: 42 },
-  pause: { x: 906, y: 10, w: 44, h: 38 }
+  mute:  { x: 856, y: 6, w: 44, h: 38 },
+  pause: { x: 906, y: 6, w: 44, h: 38 }
 };
 
 function layoutVirtualButtons() {
   const sl = safeInsetsV.left;
   const sr = safeInsetsV.right;
   const sb = Math.min(safeInsetsV.bottom, 28);
+  const sc = TOUCH_SCALES[saveData.touchScale] || 1.0;
+
+  const dw = Math.round(100 * sc);
+  const dh = Math.round(104 * sc);
+  const gap = Math.round(8 * sc);
+  const downH = Math.round(58 * sc);
+  const baseY = VH - 26 - sb - dh;
 
   VBtn.left.x  = sl + 18;
-  VBtn.left.y  = 410 - sb;
-  VBtn.right.x = sl + 126;
-  VBtn.right.y = 410 - sb;
-  VBtn.down.x  = sl + 72;
-  VBtn.down.y  = 340 - sb;
+  VBtn.left.y  = baseY;
+  VBtn.left.w  = dw;
+  VBtn.left.h  = dh;
 
-  VBtn.jump.cx = VW - sr - 86;
-  VBtn.jump.cy = 442 - sb;
-  VBtn.run.cx  = VW - sr - 196;
-  VBtn.run.cy  = 494 - sb;
+  VBtn.right.x = VBtn.left.x + dw + gap;
+  VBtn.right.y = baseY;
+  VBtn.right.w = dw;
+  VBtn.right.h = dh;
+
+  VBtn.down.x  = VBtn.left.x + Math.round((dw + gap) / 2);
+  VBtn.down.y  = baseY - downH - Math.round(12 * sc);
+  VBtn.down.w  = dw;
+  VBtn.down.h  = downH;
+
+  const jr = Math.round(54 * sc);
+  const rr = Math.round(42 * sc);
+  VBtn.jump.r  = jr;
+  VBtn.jump.cx = VW - sr - 26 - jr;
+  VBtn.jump.cy = VH - 44 - sb - jr;
+
+  VBtn.run.r   = rr;
+  VBtn.run.cx  = VBtn.jump.cx - jr - rr - Math.round(14 * sc);
+  VBtn.run.cy  = VH - 14 - sb - rr;
 
   VBtn.pause.x = VW - sr - 54;
   VBtn.pause.y = 6;
+  VBtn.mute.x  = VW - sr - 104;
+  VBtn.mute.y  = 6;
 }
 
 function vbtnHit(b, x, y) {
@@ -542,10 +743,15 @@ function vbtnHit(b, x, y) {
 
 /* Virtual button pointer state */
 const vstate = { left: false, right: false, up: false, down: false, jump: false, run: false };
-let vk = { prevRun: false, prevJump: false, prevStart: false, prevRestart: false, prevPause: false };
+let vk = {
+  prevRun: false, prevJump: false, prevStart: false, prevConfirm: false, prevEnter: false, prevRestart: false,
+  prevPause: false, prevBack: false, prevMute: false, prevLevelSelect: false,
+  prevLeft: false, prevRight: false, prevUp: false, prevDown: false
+};
 
 function buttonsFromPoint(x, y) {
   if (vbtnHit(VBtn.pause, x, y)) return 'pause';
+  if (vbtnHit(VBtn.mute, x, y)) return 'mute';
   for (const name of ['jump', 'run', 'down', 'left', 'right']) {
     if (vbtnHit(VBtn[name], x, y)) return name;
   }
@@ -554,6 +760,9 @@ function buttonsFromPoint(x, y) {
 
 function hitPauseButton(x, y) {
   return vbtnHit(VBtn.pause, x, y);
+}
+function hitMuteButton(x, y) {
+  return vbtnHit(VBtn.mute, x, y);
 }
 
 function clientToVirtual(cx, cy) {
@@ -570,14 +779,18 @@ const keymap = {
 };
 const keyJump = new Set(['z', 'Z', ' ', 'w', 'W', 'ArrowUp']);
 const keyRun = new Set(['x', 'X', 'Shift']);
-const keyPause = new Set(['Enter', 'p', 'P', 'Escape']);
+const keyPause = new Set(['p', 'P', 'Escape']);
 const keyRestart = new Set(['r', 'R']);
 const keyStart = new Set(['Enter', ' ']);
+const keyConfirm = new Set(['Enter', ' ', 'z', 'Z']);
+const keyBack = new Set(['Escape', 'Backspace']);
+const keyMute = new Set(['m', 'M']);
+const keyLevelSelect = new Set(['l', 'L']);
 
 const keyDownState = {};
 
 window.addEventListener('keydown', e => {
-  if (keymap[e.key] !== undefined || keyJump.has(e.key) || keyRun.has(e.key) || keyPause.has(e.key) || keyRestart.has(e.key) || keyStart.has(e.key) || e.key === 'Shift') {
+  if (keymap[e.key] !== undefined || keyJump.has(e.key) || keyRun.has(e.key) || keyPause.has(e.key) || keyRestart.has(e.key) || keyStart.has(e.key) || keyBack.has(e.key) || keyMute.has(e.key) || keyLevelSelect.has(e.key) || e.key === 'Shift') {
     e.preventDefault();
   }
   Sound.init(); Sound.resume();
@@ -619,12 +832,28 @@ canvas.addEventListener('mousedown', e => {
   const p = clientToVirtual(e.clientX, e.clientY);
   mouseDown = true;
   Input.touchMode = false;
-  if (hitPauseButton(p.x, p.y)) {
-    if (typeof togglePause === 'function') togglePause();
-  } else {
+  if (game.state === 'title' || game.state === 'play' || game.state === 'paused') {
+    if (hitMuteButton(p.x, p.y)) {
+      toggleMute();
+      e.preventDefault();
+      return;
+    }
+  }
+  if (game.state === 'play' || game.state === 'paused') {
+    if (hitPauseButton(p.x, p.y)) {
+      if (typeof togglePause === 'function') togglePause();
+      e.preventDefault();
+      return;
+    }
+  }
+  if (typeof handleUiPointerDown === 'function' && handleUiPointerDown(p.x, p.y)) {
+    e.preventDefault();
+    return;
+  }
+  if (game.state === 'play') {
     updatePointerActions(p.x, p.y, true);
   }
-  if (game.state === 'title' || game.state === 'gameover' || game.state === 'victory') pendingTapAny = true;
+  if (game.state === 'gameover' || game.state === 'victory') pendingTapAny = true;
   e.preventDefault();
 });
 canvas.addEventListener('mouseup', e => {
@@ -635,7 +864,7 @@ canvas.addEventListener('mouseup', e => {
 canvas.addEventListener('mousemove', e => {
   const p = clientToVirtual(e.clientX, e.clientY);
   Input.pointer.x = p.x; Input.pointer.y = p.y;
-  if (mouseDown) updatePointerActions(p.x, p.y, true);
+  if (mouseDown && game.state === 'play') updatePointerActions(p.x, p.y, true);
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -643,8 +872,9 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 const touchAssign = new Map(); // identifier -> button name
 
 function touchButton(x, y) {
-  // Priority: pause > jump > run > down > left > right
+  // Priority: pause > mute > jump > run > down > left > right
   if (vbtnHit(VBtn.pause, x, y)) return 'pause';
+  if (vbtnHit(VBtn.mute, x, y)) return 'mute';
   for (const name of ['jump', 'run', 'down', 'left', 'right']) {
     if (vbtnHit(VBtn[name], x, y)) return name;
   }
@@ -668,7 +898,7 @@ function handleTouch(touches) {
         touchAssign.set(t.identifier, b);
       }
     }
-    if (b && b !== 'pause') {
+    if (b && b !== 'pause' && b !== 'mute') {
       pressed[b] = true;
     }
   }
@@ -690,32 +920,47 @@ canvas.addEventListener('touchstart', e => {
   for (let i = 0; i < e.changedTouches.length; i++) {
     const t = e.changedTouches[i];
     const p = clientToVirtual(t.clientX, t.clientY);
-    if (hitPauseButton(p.x, p.y)) {
-      if (typeof togglePause === 'function') togglePause();
+    if (game.state === 'title' || game.state === 'play' || game.state === 'paused') {
+      if (hitMuteButton(p.x, p.y)) {
+        toggleMute();
+        e.preventDefault();
+        continue;
+      }
+    }
+    if (game.state === 'play' || game.state === 'paused') {
+      if (hitPauseButton(p.x, p.y)) {
+        if (typeof togglePause === 'function') togglePause();
+        e.preventDefault();
+        continue;
+      }
+    }
+    if (typeof handleUiPointerDown === 'function' && handleUiPointerDown(p.x, p.y)) {
       e.preventDefault();
       continue;
     }
-    if (game.state === 'paused') {
-      if (typeof togglePause === 'function') togglePause();
-      e.preventDefault();
-      continue;
+    if (game.state === 'play') {
+      const b = touchButton(p.x, p.y);
+      if (b) touchAssign.set(t.identifier, b);
+    } else if (game.state === 'gameover' || game.state === 'victory') {
+      pendingTapAny = true;
     }
-    const b = touchButton(p.x, p.y);
-    if (b) touchAssign.set(t.identifier, b);
-    if (game.state === 'title' || game.state === 'gameover' || game.state === 'victory') pendingTapAny = true;
   }
-  handleTouch(e.touches);
+  if (game.state === 'play') handleTouch(e.touches);
   e.preventDefault();
 }, { passive: false });
 
 canvas.addEventListener('touchmove', e => {
-  handleTouch(e.touches);
+  if (game.state === 'play') handleTouch(e.touches);
   e.preventDefault();
 }, { passive: false });
 
 canvas.addEventListener('touchend', e => {
   Sound.resume();
-  handleTouch(e.touches);
+  if (game.state === 'play') handleTouch(e.touches);
+  else {
+    touchAssign.clear();
+    for (const k in vstate) vstate[k] = false;
+  }
   e.preventDefault();
 }, { passive: false });
 
@@ -732,20 +977,68 @@ for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) {
   document.addEventListener(ev, e => e.preventDefault(), { passive: false });
 }
 
-// Auto-pause when switching apps or locking iPhone
+// Auto-pause & save active run when switching apps or locking iPhone
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     for (const k in keyDownState) keyDownState[k] = false;
     for (const k in vstate) vstate[k] = false;
     touchAssign.clear();
-    if (appReady && game.state === 'play' && typeof setPaused === 'function') setPaused(true);
+    if (appReady && game.state === 'play') {
+      if (typeof saveActiveRun === 'function') saveActiveRun();
+      if (typeof setPaused === 'function') setPaused(true);
+    }
   }
 });
 window.addEventListener('pagehide', () => {
   for (const k in vstate) vstate[k] = false;
   touchAssign.clear();
-  if (appReady && game.state === 'play' && typeof setPaused === 'function') setPaused(true);
+  if (appReady && (game.state === 'play' || game.state === 'paused')) {
+    if (typeof saveActiveRun === 'function') saveActiveRun();
+    if (game.state === 'play' && typeof setPaused === 'function') setPaused(true);
+  }
 });
+
+/* ---------- Bluetooth / USB Gamepad API (iOS Safari + Desktop) ---------- */
+function pollGamepad() {
+  const gpState = {
+    connected: false, left: false, right: false, up: false, down: false,
+    jump: false, run: false, start: false, pause: false, back: false, restart: false
+  };
+  if (!navigator.getGamepads) return gpState;
+  let pads;
+  try { pads = navigator.getGamepads(); } catch (e) { return gpState; }
+  if (!pads) return gpState;
+
+  let pad = null;
+  for (let i = 0; i < pads.length; i++) {
+    if (pads[i] && pads[i].connected) { pad = pads[i]; break; }
+  }
+  if (!pad) return gpState;
+  gpState.connected = true;
+
+  const btn = (idx) => !!(pad.buttons && pad.buttons[idx] && (pad.buttons[idx].pressed || pad.buttons[idx].value > 0.5));
+  const ax0 = (pad.axes && pad.axes.length > 0) ? pad.axes[0] : 0;
+  const ax1 = (pad.axes && pad.axes.length > 1) ? pad.axes[1] : 0;
+
+  gpState.left  = btn(14) || ax0 < -0.38;
+  gpState.right = btn(15) || ax0 > 0.38;
+  gpState.up    = btn(12) || ax1 < -0.45;
+  gpState.down  = btn(13) || ax1 > 0.45;
+
+  // Standard layout: 0=A/Cross (Jump/Confirm), 1=B/Circle (Run/Back), 2=X/Square (Run/Fire), 5/7=RB/RT (Run), 9=Start/Options, 8=Select/Share
+  gpState.jump    = btn(0);
+  gpState.run     = btn(2) || btn(1) || btn(5) || btn(7);
+  gpState.start   = btn(9);
+  gpState.pause   = btn(9);
+  gpState.back    = btn(1);
+  gpState.restart = btn(8);
+
+  if (gpState.left || gpState.right || gpState.up || gpState.down || gpState.jump || gpState.run || gpState.pause || gpState.restart) {
+    Sound.init(); Sound.resume();
+    Input.touchMode = false;
+  }
+  return gpState;
+}
 
 /* ---------- Aggregate per-frame input ---------- */
 function updateInput() {
@@ -757,27 +1050,61 @@ function updateInput() {
   const kjump = kb('z') || kb('Z') || kb(' ') || kb('w') || kb('W') || kb('ArrowUp');
   const krun = kb('x') || kb('X') || kb('Shift');
 
-  Input.left = kleft || vstate.left;
-  Input.right = kright || vstate.right;
-  Input.up = kup || vstate.up;
-  Input.down = kdown || vstate.down;
-  Input.jump = kjump || vstate.jump;
-  Input.run = krun || vstate.run;
+  const gp = pollGamepad();
+  Input.gamepadConnected = gp.connected;
+
+  Input.left = kleft || vstate.left || gp.left;
+  Input.right = kright || vstate.right || gp.right;
+  Input.up = kup || vstate.up || gp.up;
+  Input.down = kdown || vstate.down || gp.down;
+  Input.jump = kjump || vstate.jump || gp.jump;
+  Input.run = krun || vstate.run || gp.run;
+
+  const startHeld = anyKey(keyStart) || kb('Enter') || gp.start;
+  const confirmHeld = anyKey(keyConfirm) || gp.jump || gp.start;
+  const enterHeld = kb('Enter');
+  const restartHeld = anyKey(keyRestart) || gp.restart;
+  const pauseHeld = anyKey(keyPause) || gp.pause;
+  const backHeld = anyKey(keyBack) || gp.back;
+  const muteHeld = anyKey(keyMute);
+  const levelSelectHeld = anyKey(keyLevelSelect);
 
   Input.jumpPressed = Input.jump && !vk.prevJump;
   Input.firePressed = Input.run && !vk.prevRun;
-  Input.startPressed = (anyKey(keyStart) || kb('Enter')) && !vk.prevStart;
-  Input.restartPressed = anyKey(keyRestart) && !vk.prevRestart;
-  Input.pausePressed = anyKey(keyPause) && !vk.prevPause;
-  Input.anyPressed = Input.startPressed || Input.jumpPressed || Input.restartPressed ||
+  Input.startPressed = startHeld && !vk.prevStart;
+  Input.confirmPressed = confirmHeld && !vk.prevConfirm;
+  Input.enterPressed = enterHeld && !vk.prevEnter;
+  Input.restartPressed = restartHeld && !vk.prevRestart;
+  Input.pausePressed = pauseHeld && !vk.prevPause;
+  Input.backPressed = backHeld && !vk.prevBack;
+  Input.mutePressed = muteHeld && !vk.prevMute;
+  Input.levelSelectPressed = levelSelectHeld && !vk.prevLevelSelect;
+
+  Input.menuLeft = Input.left && !vk.prevLeft;
+  Input.menuRight = Input.right && !vk.prevRight;
+  Input.menuUp = Input.up && !vk.prevUp;
+  Input.menuDown = Input.down && !vk.prevDown;
+
+  Input.anyPressed = Input.confirmPressed || Input.restartPressed ||
     (vstate.jump && !vk.prevJump) || (vstate.run && !vk.prevRun) || pendingTapAny;
   pendingTapAny = false;
 
   vk.prevJump = Input.jump;
   vk.prevRun = Input.run;
-  vk.prevStart = anyKey(keyStart) || kb('Enter');
-  vk.prevRestart = anyKey(keyRestart);
-  vk.prevPause = anyKey(keyPause);
+  vk.prevStart = startHeld;
+  vk.prevConfirm = confirmHeld;
+  vk.prevEnter = enterHeld;
+  vk.prevRestart = restartHeld;
+  vk.prevPause = pauseHeld;
+  vk.prevBack = backHeld;
+  vk.prevMute = muteHeld;
+  vk.prevLevelSelect = levelSelectHeld;
+  vk.prevLeft = Input.left;
+  vk.prevRight = Input.right;
+  vk.prevUp = Input.up;
+  vk.prevDown = Input.down;
+
+  if (Input.mutePressed) toggleMute();
 }
 /* ===================== TILE DEFINITIONS ===================== */
 const T = {
@@ -2224,6 +2551,27 @@ function spawnStarTrail(x, y, t) {
   particles.push(new Particle(x + rnd(-4, 4), y + rnd(-4, 4), rnd(-20, 20), rnd(-40, -10),
     colors[Math.floor(t * 8) % colors.length], 0.4, 3, 200));
 }
+class FloatingText {
+  constructor(x, y, text, color = P.yellow) {
+    this.x = x; this.y = y; this.text = text; this.color = color;
+    this.life = 1.15; this.maxLife = 1.15;
+  }
+  update(dt) {
+    this.y -= 42 * dt;
+    this.life -= dt;
+    return this.life > 0;
+  }
+  draw(g) {
+    const a = clamp(this.life / 0.35, 0, 1);
+    g.save();
+    g.globalAlpha = a;
+    drawTextO(g, this.text, this.x, this.y, 14, this.color, '#000', 'center', 'middle');
+    g.restore();
+  }
+}
+function spawnFloatingText(x, y, text, color = P.yellow) {
+  particles.push(new FloatingText(x, y, text, color));
+}
 function updateParticles(dt) {
   for (let i = particles.length - 1; i >= 0; i--) {
     if (!particles[i].update(dt)) particles.splice(i, 1);
@@ -2496,7 +2844,8 @@ class Player extends Entity {
       this.vy += PHYS.gravity * dt;
     }
     this.y += this.vy * dt;
-    if (this.deathTimer > 2.2) {
+    if (this.deathTimer > 2.2 && !this.deathHandled) {
+      this.deathHandled = true;
       game.onPlayerDead();
     }
   }
@@ -2736,8 +3085,9 @@ class Enemy extends Entity {
     if (this.vy > PHYS.terminal) this.vy = PHYS.terminal;
     const res = moveAndCollide(this, world.level, dt);
     this.onGround = res.ground;
-    if (res.wall && this.state === 'walk') {
+    if (res.wall && (this.state === 'walk' || this.state === 'shell_move')) {
       this.dir *= -1;
+      if (this.state === 'shell_move') Sound.bump();
     }
     if (this.flash > 0) this.flash -= dt;
   }
@@ -3112,6 +3462,7 @@ class Item extends Entity {
     this.vy += PHYS.gravity * dt;
     if (this.vy > PHYS.terminal) this.vy = PHYS.terminal;
     const res = moveAndCollide(this, world.level, dt);
+    this.onGround = res.ground;
     if (res.wall) this.dir *= -1;
     if (this.y > world.level.h * TILE + 64) this.remove = true;
   }
@@ -3537,10 +3888,99 @@ class Bowser extends Enemy {
   }
 }
 /* ===================== WORLD (level runtime) ===================== */
+function findCheckpointSpot(lv) {
+  if (!lv || lv.w < 80) return null;
+  const target = Math.floor(lv.w * 0.48);
+  const maxCol = lv.hasBoss ? Math.min(lv.w - 36, target + 25) : Math.min(lv.w - 24, target + 25);
+  const minCol = Math.max(16, target - 25);
+  for (let delta = 0; delta <= 25; delta++) {
+    const candidates = delta === 0 ? [target] : [target + delta, target - delta];
+    for (const c of candidates) {
+      if (c < minCol || c > maxCol) continue;
+      for (let r = 8; r < lv.h - 1; r++) {
+        const t = getTile(lv.tiles, c, r);
+        if (!SOLID_TILES.has(t)) continue;
+        // Require solid adjacent footing & 3 clear tiles above
+        const tl = getTile(lv.tiles, c - 1, r);
+        const tr = getTile(lv.tiles, c + 1, r);
+        if (!SOLID_TILES.has(tl) || !SOLID_TILES.has(tr)) continue;
+        const a1 = getTile(lv.tiles, c, r - 1);
+        const a2 = getTile(lv.tiles, c, r - 2);
+        const a3 = getTile(lv.tiles, c, r - 3);
+        if ((a1 === T.EMPTY || a1 === T.COIN) && (a2 === T.EMPTY || a2 === T.COIN) && (a3 === T.EMPTY || a3 === T.COIN)) {
+          return {
+            col: c,
+            row: r - 1,
+            x: c * TILE + 8,
+            y: r * TILE - 64,
+            w: 16,
+            h: 64,
+            reached: false
+          };
+        }
+        break; // only consider topmost solid surface at this column
+      }
+    }
+  }
+  return null;
+}
+
+function findStarCoinSpots(lv, cpCol) {
+  if (!lv || lv.w < 60) return [];
+  const endLimit = lv.hasBoss ? lv.w - 32 : lv.w - 18;
+  const fracs = [0.22, 0.58, 0.84];
+  const spots = [];
+  for (let zi = 0; zi < fracs.length; zi++) {
+    const target = clamp(Math.floor(lv.w * fracs[zi]), 12, endLimit);
+    let best = null;
+    for (let delta = 0; delta <= 18; delta++) {
+      const candidates = delta === 0 ? [target] : [target + delta, target - delta];
+      for (const c of candidates) {
+        if (c < 10 || c > endLimit) continue;
+        if (cpCol !== null && Math.abs(c - cpCol) <= 3) continue;
+        if (spots.some(s => Math.abs(s.col - c) < 10)) continue;
+        // Look for an elevated platform first (rows 5..11), else main ground (rows 12..14)
+        let foundRow = -1;
+        let isElevated = false;
+        for (let r = 5; r <= lv.h - 2; r++) {
+          const t = getTile(lv.tiles, c, r);
+          if (!SOLID_TILES.has(t)) continue;
+          const above1 = getTile(lv.tiles, c, r - 1);
+          const above2 = getTile(lv.tiles, c, r - 2);
+          const above3 = getTile(lv.tiles, c, r - 3);
+          if ((above2 === T.EMPTY || above2 === T.COIN) && (above1 === T.EMPTY || above1 === T.COIN)) {
+            if (r <= 11) {
+              foundRow = r - 2;
+              isElevated = true;
+              break;
+            } else if (above3 === T.EMPTY || above3 === T.COIN) {
+              foundRow = r - 3;
+              break;
+            }
+          }
+        }
+        if (foundRow >= 2) {
+          const cand = { col: c, row: foundRow, elevated: isElevated, dist: delta };
+          if (!best || (cand.elevated && !best.elevated) || (cand.elevated === best.elevated && cand.dist < best.dist)) {
+            best = cand;
+          }
+          if (best.elevated && delta <= 6) break;
+        }
+      }
+      if (best && best.elevated && delta <= 6) break;
+    }
+    if (best) spots.push({ col: best.col, row: best.row });
+  }
+  return spots;
+}
+
 class World {
   constructor(levelIndex) {
     this.levelIndex = levelIndex;
-    this.level = LevelMgr.get(levelIndex);
+    const baseLv = LevelMgr.get(levelIndex);
+    // Clone tile grid so broken bricks, spent ? blocks, and collected coins reset cleanly on new runs/respawns
+    this.level = Object.assign({}, baseLv, { tiles: baseLv.tiles.map(row => row.slice()) });
+    this.mainIdx = typeof MAIN_LEVELS !== 'undefined' ? MAIN_LEVELS.findIndex(m => m.map === levelIndex) : -1;
     this.player = new Player(2.5 * TILE, 340);
     this.player.world = this;
     this.enemies = [];
@@ -3554,6 +3994,29 @@ class World {
     this.levelComplete = false;
     this.transitionTimer = 0;
     this.bossDefeated = false;
+
+    // Mid-level checkpoint flag & 3 Star Coins (main levels only)
+    this.checkpoint = this.mainIdx >= 0 ? findCheckpointSpot(this.level) : null;
+    if (this.checkpoint && game.checkpointReached) {
+      this.checkpoint.reached = true;
+    }
+    this.starCoins = [];
+    if (this.mainIdx >= 0) {
+      const savedStars = getLevelStarCoins(this.mainIdx);
+      const spots = findStarCoinSpots(this.level, this.checkpoint ? this.checkpoint.col : null);
+      for (let i = 0; i < spots.length; i++) {
+        this.starCoins.push({
+          idx: i,
+          x: spots[i].col * TILE + 3,
+          y: spots[i].row * TILE + 3,
+          w: 26,
+          h: 26,
+          collected: !!game.levelStarCoins[i],
+          previouslyCollected: !!savedStars[i]
+        });
+      }
+    }
+
     this.spawnEnemies();
     camera.x = clamp(this.player.cx - VW / 2, 0, this.level.w * TILE - VW);
   }
@@ -3719,6 +4182,37 @@ class World {
       }
     }
 
+    /* ----- Player vs checkpoint flag & star coins ----- */
+    if (this.checkpoint && !this.checkpoint.reached) {
+      const cp = this.checkpoint;
+      if (aabb(p.x, p.y, p.w, p.h, cp.x - 8, cp.y, cp.w + 16, cp.h)) {
+        cp.reached = true;
+        game.checkpointReached = true;
+        p.addScore(500);
+        Sound.checkpoint();
+        spawnParticles(cp.x + 8, cp.y + 12, 18, [P.yellow, P.white, P.green], 170, 0.7, 500);
+        spawnFloatingText(cp.x + 8, cp.y - 10, 'CHECKPOINT!', P.yellow);
+        if (typeof saveActiveRun === 'function') saveActiveRun();
+      }
+    }
+    for (const sc of this.starCoins) {
+      if (sc.collected) continue;
+      if (aabb(p.x, p.y, p.w, p.h, sc.x, sc.y, sc.w, sc.h)) {
+        sc.collected = true;
+        game.levelStarCoins[sc.idx] = true;
+        if (this.mainIdx >= 0) {
+          const arr = getLevelStarCoins(this.mainIdx);
+          arr[sc.idx] = true;
+          saveData.starCoins[String(this.mainIdx)] = arr;
+          persistSave();
+        }
+        p.addScore(1000);
+        Sound.starCoin();
+        spawnParticles(sc.x + sc.w / 2, sc.y + sc.h / 2, 20, [P.yellow, P.white, P.orange], 190, 0.65, 450);
+        spawnFloatingText(sc.x + sc.w / 2, sc.y - 8, 'STAR COIN! +1000', P.yellow);
+      }
+    }
+
     /* ----- Player vs hazards (lava) & flag & warp ----- */
     this.checkTileInteractions();
   }
@@ -3757,7 +4251,6 @@ class World {
   collectItem(it) {
     this.player.addPower(it.type);
     this.player.addScore(1000);
-    Sound.powerup();
     spawnParticles(it.cx, it.cy, 14, [P.white, P.yellow, P.orange, P.red], 160, 0.6);
     camera.addShake(3, 0.2);
   }
@@ -3892,10 +4385,95 @@ class World {
     // Time bonus
     this.timeBonus = this.time * 50;
     game.score += this.timeBonus;
+    if (typeof recordLevelBestTime === 'function') recordLevelBestTime();
+  }
+
+  drawCheckpoint(g) {
+    const cp = this.checkpoint;
+    if (!cp) return;
+    if (cp.x + 40 < camera.x || cp.x - 40 > camera.x + VW) return;
+    const poleX = cp.x + 6;
+    const baseY = cp.y + cp.h;
+    // Base pedestal
+    g.fillStyle = '#3a3a48';
+    g.fillRect(poleX - 6, baseY - 6, 16, 6);
+    g.fillStyle = '#707084';
+    g.fillRect(poleX - 5, baseY - 6, 14, 2);
+    // Pole
+    g.fillStyle = '#d8dce6';
+    g.fillRect(poleX, cp.y + 6, 4, cp.h - 12);
+    g.fillStyle = '#7e8698';
+    g.fillRect(poleX + 2, cp.y + 6, 2, cp.h - 12);
+    // Gold finial
+    g.fillStyle = '#fac000';
+    g.beginPath();
+    g.arc(poleX + 2, cp.y + 5, 5, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#fff6b0';
+    g.beginPath();
+    g.arc(poleX + 1, cp.y + 4, 2, 0, Math.PI * 2);
+    g.fill();
+    // Pennant flag (lowered red when unreached, raised waving green+gold when reached)
+    const flagY = cp.reached ? cp.y + 10 : cp.y + 32;
+    const wave = cp.reached ? Math.sin(animTime * 7) * 3 : 0;
+    g.fillStyle = cp.reached ? '#00c832' : '#d82800';
+    g.beginPath();
+    g.moveTo(poleX + 4, flagY);
+    g.lineTo(poleX + 28, flagY + 7 + wave);
+    g.lineTo(poleX + 4, flagY + 15);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = cp.reached ? '#fac000' : '#ffffff';
+    g.lineWidth = 1.5;
+    g.stroke();
+    if (cp.reached) {
+      drawStarIcon(g, poleX + 13, flagY + 8 + wave * 0.4, 4);
+    }
+  }
+
+  drawStarCoins(g) {
+    for (const sc of this.starCoins) {
+      if (sc.collected) continue;
+      if (sc.x + sc.w < camera.x - 16 || sc.x > camera.x + VW + 16) continue;
+      const cx = sc.x + sc.w / 2;
+      const cy = sc.y + sc.h / 2 + Math.sin(animTime * 4 + sc.idx * 1.7) * 3;
+      const spin = Math.max(0.28, Math.abs(Math.cos(animTime * 3.2 + sc.idx * 1.1)));
+      g.save();
+      g.translate(cx, cy);
+      if (sc.previouslyCollected) g.globalAlpha = 0.62;
+      // Soft golden halo
+      g.fillStyle = 'rgba(250, 192, 0, 0.24)';
+      g.beginPath();
+      g.arc(0, 0, 16, 0, Math.PI * 2);
+      g.fill();
+      // Spinning coin body
+      g.scale(spin, 1);
+      g.fillStyle = '#c88000';
+      g.beginPath();
+      g.arc(0, 0, 13, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#fac000';
+      g.beginPath();
+      g.arc(0, 0, 11, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#fff2a6';
+      g.beginPath();
+      g.arc(-2, -2, 8.5, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#f0a800';
+      g.beginPath();
+      g.arc(0, 0, 8, 0, Math.PI * 2);
+      g.fill();
+      // Star emblem
+      drawStarIcon(g, 0, 0, 6);
+      g.restore();
+    }
   }
 
   draw(g) {
     drawTiles(g, this.level, camera);
+    this.drawCheckpoint(g);
+    this.drawStarCoins(g);
     for (const it of this.items) it.draw(g);
     for (const e of this.enemies) drawEntityFlashed(g, e);
     for (const pr of this.projectiles) pr.draw(g);
@@ -4892,8 +5470,8 @@ function drawFireIcon(g, x, y, s) {
   g.fill();
 }
 
-function drawStarIcon(g, x, y, r) {
-  g.fillStyle = P.yellow;
+function drawStarIcon(g, x, y, r, color) {
+  g.fillStyle = color || P.yellow;
   g.beginPath();
   for (let i = 0; i < 5; i++) {
     const a = -Math.PI / 2 + i * Math.PI * 2 / 5;
@@ -4903,6 +5481,39 @@ function drawStarIcon(g, x, y, r) {
   }
   g.closePath();
   g.fill();
+}
+
+function drawSpeakerIcon(g, x, y, muted) {
+  g.save();
+  g.translate(x, y);
+  g.fillStyle = muted ? '#ff6b6b' : P.white;
+  // Speaker cone
+  g.beginPath();
+  g.moveTo(-9, -4);
+  g.lineTo(-4, -4);
+  g.lineTo(2, -9);
+  g.lineTo(2, 9);
+  g.lineTo(-4, 4);
+  g.lineTo(-9, 4);
+  g.closePath();
+  g.fill();
+  g.strokeStyle = muted ? '#ff6b6b' : P.white;
+  g.lineWidth = 2;
+  g.lineCap = 'round';
+  if (muted) {
+    g.beginPath();
+    g.moveTo(5, -5); g.lineTo(12, 5);
+    g.moveTo(12, -5); g.lineTo(5, 5);
+    g.stroke();
+  } else {
+    g.beginPath();
+    g.arc(3, 0, 5, -0.7, 0.7);
+    g.stroke();
+    g.beginPath();
+    g.arc(3, 0, 9, -0.75, 0.75);
+    g.stroke();
+  }
+  g.restore();
 }
 
 /* ===================== HUD ===================== */
@@ -4918,22 +5529,29 @@ function drawHUD(g, world) {
 
   const yMid = 23;
   const x0 = safeInsetsV.left + 16;
-  const x1 = VW - safeInsetsV.right - 72;
-  const span = Math.max(600, x1 - x0);
+  const x1 = VW - safeInsetsV.right - 118;
+  const span = Math.max(540, x1 - x0);
   const colX = (frac) => Math.round(x0 + span * frac);
 
   // score
   drawText(g, 'SCORE', colX(0.00), 6, 11, P.gray, 'left', 'top');
   drawText(g, pad(game.score, 6), colX(0.00), 20, 17, P.white, 'left', 'top');
 
-  // coins
-  drawCoinIcon(g, colX(0.17), yMid, 9);
-  drawText(g, '\u00d7' + pad(game.coins, 2), colX(0.17) + 14, yMid - 9, 16, P.white, 'left', 'middle');
+  // coins + 3 star coins
+  drawCoinIcon(g, colX(0.16), 15, 7);
+  drawText(g, '\u00d7' + pad(game.coins, 2), colX(0.16) + 12, 15, 14, P.white, 'left', 'middle');
+  if (world.mainIdx >= 0) {
+    const savedStars = getLevelStarCoins(world.mainIdx);
+    for (let i = 0; i < 3; i++) {
+      const got = game.levelStarCoins[i] || savedStars[i];
+      drawStarIcon(g, colX(0.16) + i * 16, 34, 6.5, got ? P.yellow : 'rgba(255,255,255,0.22)');
+    }
+  }
 
   // world / level name
   const wname = lv.name || 'WORLD 1-1';
-  drawText(g, wname, colX(0.35), 6, 11, P.gray, 'left', 'top');
-  drawText(g, lv.sub || '', colX(0.35), 20, 13, P.yellow, 'left', 'top');
+  drawText(g, wname, colX(0.34), 6, 11, P.gray, 'left', 'top');
+  drawText(g, lv.sub || '', colX(0.34), 20, 13, P.yellow, 'left', 'top');
 
   // timer
   const t = Math.max(0, world.time);
@@ -4942,11 +5560,27 @@ function drawHUD(g, world) {
   drawText(g, formatTime(t), colX(0.56), 20, 17, tcol, 'left', 'top');
 
   // lives
-  drawLifeIcon(g, colX(0.72), yMid, 13);
-  drawText(g, '\u00d7' + game.lives, colX(0.72) + 16, yMid - 9, 16, P.white, 'left', 'middle');
+  drawLifeIcon(g, colX(0.71), yMid, 13);
+  drawText(g, '\u00d7' + game.lives, colX(0.71) + 16, yMid - 9, 16, P.white, 'left', 'middle');
 
   // power-up state
   drawPowerState(g, world, colX(0.84));
+
+  // top-right mute & pause buttons (always accessible on touch & desktop)
+  g.save();
+  g.globalAlpha = 0.72;
+  g.fillStyle = 'rgba(255,255,255,0.16)';
+  roundRect(g, VBtn.mute.x, VBtn.mute.y, VBtn.mute.w, VBtn.mute.h, 8);
+  g.fill();
+  drawSpeakerIcon(g, VBtn.mute.x + VBtn.mute.w / 2, VBtn.mute.y + VBtn.mute.h / 2, !Sound.enabled);
+
+  g.fillStyle = 'rgba(255,255,255,0.16)';
+  roundRect(g, VBtn.pause.x, VBtn.pause.y, VBtn.pause.w, VBtn.pause.h, 8);
+  g.fill();
+  g.fillStyle = P.white;
+  g.fillRect(VBtn.pause.x + 14, VBtn.pause.y + 10, 5, 18);
+  g.fillRect(VBtn.pause.x + 25, VBtn.pause.y + 10, 5, 18);
+  g.restore();
 
   // boss health bar
   if (lv.hasBoss) drawBossBar(g, world);
@@ -5023,7 +5657,7 @@ function drawBossBar(g, world) {
 function drawVirtualButtons(g) {
   if (!Input.touchMode) return;
   g.save();
-  g.globalAlpha = 0.4;
+  g.globalAlpha = TOUCH_ALPHAS[saveData.touchAlpha] || 0.42;
 
   const drawRect = (b, label) => {
     g.fillStyle = 'rgba(255,255,255,0.18)';
@@ -5057,15 +5691,6 @@ function drawVirtualButtons(g) {
   drawCircle(VBtn.jump, 'A', 26);
   drawCircle(VBtn.run, 'B', 22);
 
-  // pause
-  g.globalAlpha = 0.5;
-  g.fillStyle = 'rgba(255,255,255,0.18)';
-  roundRect(g, VBtn.pause.x, VBtn.pause.y, VBtn.pause.w, VBtn.pause.h, 8);
-  g.fill();
-  g.fillStyle = P.white;
-  g.fillRect(VBtn.pause.x + 14, VBtn.pause.y + 10, 5, 18);
-  g.fillRect(VBtn.pause.x + 25, VBtn.pause.y + 10, 5, 18);
-
   g.restore();
 }
 
@@ -5083,6 +5708,91 @@ function roundRect(g, x, y, w, h, r) {
 function drawDim(g, alpha) {
   g.fillStyle = 'rgba(0,0,0,' + (alpha || 0.55) + ')';
   g.fillRect(0, 0, VW, VH);
+}
+
+function pointInRect(px, py, r) {
+  return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+}
+
+function drawUiButton(g, r, label, opts) {
+  const primary = opts && opts.primary;
+  const selected = opts && opts.selected;
+  const sub = opts && opts.sub;
+  g.save();
+  g.fillStyle = primary ? 'rgba(0, 152, 0, 0.88)' : 'rgba(18, 22, 34, 0.84)';
+  roundRect(g, r.x, r.y, r.w, r.h, 10);
+  g.fill();
+  g.strokeStyle = selected ? '#ffffff' : (primary ? '#fac000' : 'rgba(255,255,255,0.45)');
+  g.lineWidth = selected ? 3.5 : 2;
+  roundRect(g, r.x, r.y, r.w, r.h, 10);
+  g.stroke();
+  if (sub) {
+    drawTextO(g, label, r.x + r.w / 2, r.y + r.h * 0.36, 15, P.white, '#000', 'center', 'middle');
+    drawText(g, sub, r.x + r.w / 2, r.y + r.h * 0.72, 11, P.yellow, 'center', 'middle');
+  } else {
+    drawTextO(g, label, r.x + r.w / 2, r.y + r.h / 2, 16, P.white, '#000', 'center', 'middle');
+  }
+  g.restore();
+}
+
+function getTitleButtons() {
+  const cx = VW / 2;
+  const y = 318;
+  const h = 48;
+  const run = saveData.activeRun;
+  if (run) {
+    const lv = MAIN_LEVELS[clamp(run.mainLevel, 0, MAIN_LEVELS.length - 1)];
+    const tag = lv ? lv.name.replace('WORLD ', '') : '1-1';
+    return [
+      { id: 'continue', label: 'CONTINUE', sub: 'WORLD ' + tag, primary: true, x: cx - 285, y, w: 185, h },
+      { id: 'newgame',  label: 'NEW GAME', primary: false, x: cx - 88, y, w: 176, h },
+      { id: 'levels',   label: 'LEVELS',   sub: saveData.unlockedLevels + '/12', primary: false, x: cx + 100, y, w: 185, h }
+    ];
+  }
+  return [
+    { id: 'newgame', label: 'PLAY GAME', primary: true, x: cx - 204, y, w: 194, h },
+    { id: 'levels',  label: 'LEVEL SELECT', sub: saveData.unlockedLevels + '/12', primary: false, x: cx + 10, y, w: 194, h }
+  ];
+}
+
+function getPauseButtons() {
+  const cx = VW / 2;
+  const w = 270, h = 40, gap = 10;
+  const y0 = 154;
+  return [
+    { id: 'resume',     label: 'RESUME', primary: true, x: cx - w / 2, y: y0 + 0 * (h + gap), w, h },
+    { id: 'mute',       label: 'SOUND: ' + (Sound.enabled ? 'ON' : 'OFF'), x: cx - w / 2, y: y0 + 1 * (h + gap), w, h },
+    { id: 'touchScale', label: 'BTN SIZE: ' + saveData.touchScale, x: cx - w / 2, y: y0 + 2 * (h + gap), w, h },
+    { id: 'touchAlpha', label: 'BTN OPACITY: ' + saveData.touchAlpha, x: cx - w / 2, y: y0 + 3 * (h + gap), w, h },
+    { id: 'levels',     label: 'LEVEL SELECT', x: cx - w / 2, y: y0 + 4 * (h + gap), w, h },
+    { id: 'title',      label: 'TITLE SCREEN', x: cx - w / 2, y: y0 + 5 * (h + gap), w, h }
+  ];
+}
+
+function getLevelSelectLayout() {
+  const cols = 4, rows = 3;
+  const cardW = 186, cardH = 108, gapX = 16, gapY = 14;
+  const totalW = cols * cardW + (cols - 1) * gapX;
+  const startX = Math.round((VW - totalW) / 2);
+  const startY = 92;
+  const cards = [];
+  for (let i = 0; i < MAIN_LEVELS.length; i++) {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    cards.push({
+      idx: i,
+      x: startX + col * (cardW + gapX),
+      y: startY + row * (cardH + gapY),
+      w: cardW,
+      h: cardH
+    });
+  }
+  const backBtn = { id: 'back', x: safeInsetsV.left + 20, y: 20, w: 108, h: 38 };
+  return { cards, backBtn };
+}
+
+function drawVersionBadge(g, x, y, align) {
+  drawText(g, 'BUILD ' + BUILD_VERSION, x, y, 11, 'rgba(255,255,255,0.65)', align || 'right', 'bottom');
 }
 
 function drawTitle(g) {
@@ -5108,30 +5818,100 @@ function drawTitle(g) {
 
   // logo
   const cx = VW / 2;
-  drawTextO(g, 'SUPER', cx, 96, 58, P.white, '#000', 'center', 'top');
-  drawTextO(g, 'PLUMBER BROS.', cx, 158, 44, P.yellow, '#000', 'center', 'top');
+  drawTextO(g, 'SUPER', cx, 64, 56, P.white, '#000', 'center', 'top');
+  drawTextO(g, 'PLUMBER BROS.', cx, 124, 42, P.yellow, '#000', 'center', 'top');
 
   // mascot head
-  drawTitleMascot(g, cx, 268);
+  drawTitleMascot(g, cx, 234);
 
-  // press start
-  if (Math.floor(animTime * 2) % 2 === 0) {
-    drawTextO(g, 'PRESS START', cx, 330, 26, P.white, '#000', 'center', 'top');
+  // interactive action buttons (Continue / Play / Level Select)
+  const btns = getTitleButtons();
+  for (const b of btns) {
+    drawUiButton(g, b, b.label, { primary: b.primary, sub: b.sub });
   }
-  drawText(g, 'or tap the screen', cx, 362, 14, P.gray, 'center', 'top');
 
-  // controls
-  const cy = 398;
-  g.fillStyle = 'rgba(0,0,0,0.5)';
-  roundRect(g, cx - 300, cy - 8, 600, 92, 10);
+  // controls & records card
+  const cy = 384;
+  g.fillStyle = 'rgba(0,0,0,0.55)';
+  roundRect(g, cx - 320, cy - 8, 640, 102, 10);
   g.fill();
-  drawText(g, 'CONTROLS', cx, cy, 13, P.yellow, 'center', 'top');
-  drawText(g, 'MOVE \u2190\u2192 / A D     JUMP Z / SPACE     RUN+SHOOT X / SHIFT', cx, cy + 22, 13, P.white, 'center', 'top');
-  drawText(g, 'ENTER PIPE \u2193 / S     PAUSE ENTER     on touch: use the on-screen buttons', cx, cy + 44, 12, P.gray, 'center', 'top');
+  drawText(g, 'CONTROLS', cx, cy, 12, P.yellow, 'center', 'top');
+  drawText(g, 'MOVE \u2190\u2192 / A D   JUMP Z / SPACE   RUN+FIRE X / SHIFT   MUTE M   LEVELS L', cx, cy + 20, 12, P.white, 'center', 'top');
+  drawText(g, 'PIPE \u2193 / S   PAUSE ENTER   Touch & Bluetooth Controllers Supported', cx, cy + 40, 11, P.gray, 'center', 'top');
 
-  // records
-  drawText(g, 'HIGH SCORE ' + pad(saveData.highScore, 6) + '   BEST COINS ' + pad(saveData.bestCoins, 2),
-    cx, cy + 66, 12, P.yellow, 'center', 'top');
+  // records + star coins
+  drawText(g,
+    'HIGH SCORE ' + pad(saveData.highScore, 6) +
+    '   BEST COINS ' + pad(saveData.bestCoins, 2) +
+    '   \u2605 ' + getTotalStarCoins() + '/36',
+    cx, cy + 64, 13, P.yellow, 'center', 'top');
+
+  if (Input.gamepadConnected) {
+    drawText(g, '\ud83c\udfae CONTROLLER CONNECTED', safeInsetsV.left + 16, VH - 10, 11, '#a8ff9e', 'left', 'bottom');
+  }
+  drawVersionBadge(g, VW - safeInsetsV.right - 16, VH - 10, 'right');
+
+  // top-right mute button on title screen
+  g.save();
+  g.globalAlpha = 0.85;
+  g.fillStyle = 'rgba(0,0,0,0.45)';
+  roundRect(g, VBtn.mute.x, VBtn.mute.y, VBtn.mute.w, VBtn.mute.h, 8);
+  g.fill();
+  drawSpeakerIcon(g, VBtn.mute.x + VBtn.mute.w / 2, VBtn.mute.y + VBtn.mute.h / 2, !Sound.enabled);
+  g.restore();
+}
+
+function drawLevelSelect(g) {
+  // background gradient
+  const grad = g.createLinearGradient(0, 0, 0, VH);
+  grad.addColorStop(0, '#101830');
+  grad.addColorStop(1, '#1d2d58');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, VW, VH);
+
+  const cx = VW / 2;
+  const { cards, backBtn } = getLevelSelectLayout();
+
+  drawUiButton(g, backBtn, '\u25c0 BACK', { primary: false });
+  drawTextO(g, 'LEVEL SELECT', cx, 20, 32, P.yellow, '#000', 'center', 'top');
+  drawText(g, '\u2605 ' + getTotalStarCoins() + ' / 36   UNLOCKED ' + saveData.unlockedLevels + '/12',
+    VW - safeInsetsV.right - 20, 34, 13, P.white, 'right', 'middle');
+
+  for (const c of cards) {
+    const lv = MAIN_LEVELS[c.idx];
+    const unlocked = (c.idx + 1) <= saveData.unlockedLevels;
+    const selected = c.idx === game.levelSelectIdx;
+    const stars = getLevelStarCoins(c.idx);
+    const best = saveData.levelBestTimes[String(c.idx)];
+
+    g.save();
+    g.fillStyle = unlocked ? (selected ? 'rgba(38, 72, 138, 0.92)' : 'rgba(20, 30, 56, 0.86)') : 'rgba(12, 14, 24, 0.72)';
+    roundRect(g, c.x, c.y, c.w, c.h, 10);
+    g.fill();
+    g.strokeStyle = selected ? '#fac000' : (unlocked ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.12)');
+    g.lineWidth = selected ? 3 : 1.5;
+    roundRect(g, c.x, c.y, c.w, c.h, 10);
+    g.stroke();
+
+    if (unlocked) {
+      drawTextO(g, lv.name, c.x + c.w / 2, c.y + 14, 15, P.white, '#000', 'center', 'top');
+      drawText(g, lv.sub, c.x + c.w / 2, c.y + 34, 10, P.yellow, 'center', 'top');
+      // 3 star coins
+      for (let s = 0; s < 3; s++) {
+        drawStarIcon(g, c.x + c.w / 2 + (s - 1) * 24, c.y + 62, 8, stars[s] ? P.yellow : 'rgba(255,255,255,0.18)');
+      }
+      // Best time
+      drawText(g, 'BEST ' + formatClearTime(best), c.x + c.w / 2, c.y + 84, 11, best ? '#a8ff9e' : P.gray, 'center', 'top');
+    } else {
+      drawText(g, lv.name, c.x + c.w / 2, c.y + 22, 14, 'rgba(255,255,255,0.35)', 'center', 'top');
+      drawText(g, '\ud83d\udd12 LOCKED', c.x + c.w / 2, c.y + 56, 13, 'rgba(255,255,255,0.38)', 'center', 'top');
+    }
+    g.restore();
+  }
+
+  drawText(g, 'Tap a stage or use Arrows/D-Pad + Enter/A to play   \u2022   ESC/B to return',
+    cx, VH - 28, 12, P.gray, 'center', 'top');
+  drawVersionBadge(g, VW - safeInsetsV.right - 16, VH - 10, 'right');
 }
 
 function drawTitleMascot(g, cx, cy) {
@@ -5187,34 +5967,52 @@ function drawIntro(g, world) {
 }
 
 function drawPause(g) {
-  drawDim(g, 0.6);
+  drawDim(g, 0.68);
   const cx = VW / 2;
-  drawTextO(g, 'PAUSED', cx, 200, 52, P.white, '#000', 'center', 'top');
-  drawText(g, 'Press ENTER or tap \u23f8 to resume', cx, 270, 16, P.gray, 'center', 'top');
 
-  // resume button (touch)
-  if (Input.touchMode) {
-    g.fillStyle = 'rgba(255,255,255,0.18)';
-    roundRect(g, cx - 90, 310, 180, 56, 12);
-    g.fill();
-    g.strokeStyle = 'rgba(255,255,255,0.5)';
-    g.lineWidth = 2;
-    roundRect(g, cx - 90, 310, 180, 56, 12);
-    g.stroke();
-    drawText(g, 'RESUME', cx, 338, 22, P.white, 'center', 'middle');
+  // Pause panel card
+  g.fillStyle = 'rgba(10, 14, 26, 0.88)';
+  roundRect(g, cx - 170, 76, 340, 412, 14);
+  g.fill();
+  g.strokeStyle = '#fac000';
+  g.lineWidth = 3;
+  roundRect(g, cx - 170, 76, 340, 412, 14);
+  g.stroke();
+
+  drawTextO(g, 'PAUSED', cx, 94, 38, P.white, '#000', 'center', 'top');
+  drawText(g, 'Progress auto-saved', cx, 134, 11, '#a8ff9e', 'center', 'top');
+
+  const btns = getPauseButtons();
+  for (let i = 0; i < btns.length; i++) {
+    const b = btns[i];
+    drawUiButton(g, b, b.label, { primary: b.primary, selected: i === game.pauseCursor });
   }
+
+  drawVersionBadge(g, cx, 476, 'center');
 }
 
 function drawLevelClear(g, world) {
-  drawDim(g, 0.5);
+  drawDim(g, 0.55);
   const cx = VW / 2;
-  drawTextO(g, 'COURSE CLEAR!', cx, 170, 46, P.yellow, '#000', 'center', 'top');
+  drawTextO(g, 'COURSE CLEAR!', cx, 136, 46, P.yellow, '#000', 'center', 'top');
 
   const t = world ? world.time : 0;
   const bonus = t * 50;
-  drawText(g, 'TIME BONUS', cx, 240, 18, P.white, 'center', 'top');
-  drawText(g, formatTime(t) + ' \u00d7 50 = ' + bonus, cx, 266, 22, P.yellow, 'center', 'top');
-  drawText(g, 'next level\u2026', cx, 320, 16, P.gray, 'center', 'top');
+  drawText(g, 'TIME BONUS', cx, 206, 16, P.white, 'center', 'top');
+  drawText(g, formatTime(t) + ' \u00d7 50 = ' + bonus, cx, 228, 22, P.yellow, 'center', 'top');
+
+  // Clear time & NEW BEST badge
+  const clearStr = 'CLEAR TIME ' + formatClearTime(game.levelElapsed);
+  drawText(g, clearStr + (game.isNewBestTime ? '   NEW BEST!' : ''), cx, 264, 16, game.isNewBestTime ? '#a8ff9e' : P.white, 'center', 'top');
+
+  // Star Coins collected
+  const savedStars = getLevelStarCoins(game.mainLevel);
+  for (let i = 0; i < 3; i++) {
+    const got = game.levelStarCoins[i] || savedStars[i];
+    drawStarIcon(g, cx + (i - 1) * 34, 306, 12, got ? P.yellow : 'rgba(255,255,255,0.22)');
+  }
+
+  drawText(g, 'next level\u2026', cx, 340, 15, P.gray, 'center', 'top');
 }
 
 function drawBossDefeated(g) {
@@ -5327,6 +6125,40 @@ function commitSave() {
   persistSave();
 }
 
+function saveActiveRun() {
+  if (game.state === 'gameover' || game.state === 'victory' || game.lives <= 0) return;
+  saveData.activeRun = {
+    mainLevel: clamp(game.mainLevel | 0, 0, MAIN_LEVELS.length - 1),
+    lives: clamp(game.lives | 0, 1, 99),
+    score: Math.max(0, game.score | 0),
+    coins: Math.max(0, game.coins | 0),
+    power: game.world && game.world.player ? (game.world.player.power | 0) : (game.pendingPower | 0),
+    checkpointReached: !!game.checkpointReached,
+    runElapsedMs: Math.max(0, performance.now() - (game.runStart || performance.now()))
+  };
+  commitSave();
+}
+
+function clearActiveRun() {
+  saveData.activeRun = null;
+  persistSave();
+}
+
+function recordLevelBestTime() {
+  const key = String(game.mainLevel | 0);
+  const clearSec = Math.max(0.1, Math.round(game.levelElapsed * 10) / 10);
+  const prev = saveData.levelBestTimes[key];
+  if (!prev || clearSec < prev) {
+    saveData.levelBestTimes[key] = clearSec;
+    game.isNewBestTime = true;
+  } else {
+    game.isNewBestTime = false;
+  }
+  // Unlock next stage right away when beating a level
+  saveData.unlockedLevels = Math.max(saveData.unlockedLevels | 0, Math.min(MAIN_LEVELS.length, (game.mainLevel | 0) + 2));
+  commitSave();
+}
+
 function endRunSave() {
   saveData.highScore = Math.max(saveData.highScore | 0, game.score | 0);
   saveData.bestCoins = Math.max(saveData.bestCoins | 0, game.coins | 0);
@@ -5336,12 +6168,14 @@ function endRunSave() {
     const elapsed = (performance.now() - game.runStart) / 1000;
     if (!saveData.bestTime || elapsed < saveData.bestTime) saveData.bestTime = elapsed;
   }
+  saveData.activeRun = null;
   commitSave();
   persistSave();
 }
 
 /* ---------- level / run control ---------- */
 function newGame() {
+  clearActiveRun();
   game.lives = START_LIVES;
   game.score = 0;
   game.coins = 0;
@@ -5350,11 +6184,66 @@ function newGame() {
   game.bossDefeated = false;
   game.victoryTimer = 0;
   game.pendingStart = false;
+  game.checkpointReached = false;
+  game.levelStarCoins = [false, false, false];
+  game.levelElapsed = 0;
+  game.isNewBestTime = false;
   game.runStart = performance.now();
   runSaved = false;
   lastCountNum = -1;
   particles.length = 0;
-  startLevel(0);
+  startLevel(MAIN_LEVELS[0].map);
+}
+
+function continueGame() {
+  const run = saveData.activeRun;
+  if (!run) { newGame(); return; }
+  game.lives = clamp(run.lives | 0, 1, 99);
+  game.score = Math.max(0, run.score | 0);
+  game.coins = Math.max(0, run.coins | 0);
+  game.mainLevel = clamp(run.mainLevel | 0, 0, MAIN_LEVELS.length - 1);
+  game.pendingPower = clamp(run.power | 0, 0, 2);
+  game.checkpointReached = !!run.checkpointReached;
+  game.levelStarCoins = getLevelStarCoins(game.mainLevel);
+  game.levelElapsed = 0;
+  game.isNewBestTime = false;
+  game.bossDefeated = false;
+  game.victoryTimer = 0;
+  game.pendingStart = false;
+  game.runStart = performance.now() - (run.runElapsedMs || 0);
+  runSaved = false;
+  lastCountNum = -1;
+  particles.length = 0;
+  startLevel(MAIN_LEVELS[game.mainLevel].map);
+}
+
+function startStageFromSelect(mainIdx) {
+  mainIdx = clamp(mainIdx | 0, 0, Math.min(MAIN_LEVELS.length - 1, saveData.unlockedLevels - 1));
+  game.lives = START_LIVES;
+  game.score = 0;
+  game.coins = 0;
+  game.mainLevel = mainIdx;
+  game.pendingPower = 0;
+  game.bossDefeated = false;
+  game.victoryTimer = 0;
+  game.pendingStart = false;
+  game.checkpointReached = false;
+  game.levelStarCoins = [false, false, false];
+  game.levelElapsed = 0;
+  game.isNewBestTime = false;
+  game.runStart = performance.now();
+  runSaved = false;
+  lastCountNum = -1;
+  particles.length = 0;
+  startLevel(MAIN_LEVELS[mainIdx].map);
+}
+
+function openLevelSelect() {
+  game.levelSelectIdx = clamp(game.mainLevel | 0, 0, Math.min(MAIN_LEVELS.length - 1, saveData.unlockedLevels - 1));
+  game.state = 'levelselect';
+  game.stateTime = 0;
+  game.paused = false;
+  Sound.uiClick();
 }
 
 function startLevel(mapIndex, col, row) {
@@ -5373,16 +6262,21 @@ function startLevel(mapIndex, col, row) {
   }
   game.pendingPower = 0;
 
-  // place the player at the requested spawn (or the level's default start)
+  // place the player at the requested spawn, or checkpoint if reached, or default start
   if (col !== undefined) {
     world.player.x = col * TILE + (TILE - world.player.w) / 2;
     world.player.y = (row + 1) * TILE - world.player.h;
+  } else if (world.checkpoint && game.checkpointReached) {
+    world.player.x = world.checkpoint.col * TILE + (TILE - world.player.w) / 2;
+    world.player.y = (world.checkpoint.row + 1) * TILE - world.player.h;
   }
 
   game.world = world;
   game.state = 'intro';
   game.stateTime = 0;
   lastCountNum = -1;
+
+  if (world.mainIdx >= 0) saveActiveRun();
 
   camera.x = clamp(world.player.cx - VW / 2, 0, Math.max(0, world.level.w * TILE - VW));
   camera.y = 0;
@@ -5393,10 +6287,13 @@ game.startLevel = startLevel;
 function nextLevel() {
   game.mainLevel++;
   if (game.mainLevel >= MAIN_LEVELS.length) {
-    // reached the end (shouldn't happen; the boss owns the final win)
     showVictory();
     return;
   }
+  game.checkpointReached = false;
+  game.levelStarCoins = [false, false, false];
+  game.levelElapsed = 0;
+  game.isNewBestTime = false;
   game.pendingPower = game.world ? game.world.player.power : 0;
   startLevel(MAIN_LEVELS[game.mainLevel].map);
 }
@@ -5408,11 +6305,13 @@ function showVictory() {
   endRunSave();
 }
 
-/* ---------- pause ---------- */
+/* ---------- pause & UI actions ---------- */
 function setPaused(p) {
   if (p && game.state === 'play') {
     game.state = 'paused';
     game.paused = true;
+    game.pauseCursor = 0;
+    saveActiveRun();
     Sound.pause();
   } else if (!p && game.state === 'paused') {
     game.state = 'play';
@@ -5426,6 +6325,91 @@ function togglePause() {
   else if (game.state === 'paused') setPaused(false);
 }
 
+function activatePauseOption(id) {
+  switch (id) {
+    case 'resume':
+      setPaused(false);
+      break;
+    case 'mute':
+      toggleMute();
+      break;
+    case 'touchScale': {
+      const idx = (TOUCH_SCALE_ORDER.indexOf(saveData.touchScale) + 1) % TOUCH_SCALE_ORDER.length;
+      saveData.touchScale = TOUCH_SCALE_ORDER[idx];
+      layoutVirtualButtons();
+      persistSave();
+      Sound.uiClick();
+      break;
+    }
+    case 'touchAlpha': {
+      const idx = (TOUCH_ALPHA_ORDER.indexOf(saveData.touchAlpha) + 1) % TOUCH_ALPHA_ORDER.length;
+      saveData.touchAlpha = TOUCH_ALPHA_ORDER[idx];
+      persistSave();
+      Sound.uiClick();
+      break;
+    }
+    case 'levels':
+      saveActiveRun();
+      openLevelSelect();
+      break;
+    case 'title':
+      saveActiveRun();
+      game.state = 'title';
+      game.paused = false;
+      Sound.uiClick();
+      break;
+  }
+}
+
+function handleUiPointerDown(x, y) {
+  if (game.state === 'title') {
+    const btns = getTitleButtons();
+    for (const b of btns) {
+      if (pointInRect(x, y, b)) {
+        Sound.uiClick();
+        if (b.id === 'continue') continueGame();
+        else if (b.id === 'newgame') newGame();
+        else if (b.id === 'levels') openLevelSelect();
+        return true;
+      }
+    }
+    return false;
+  }
+  if (game.state === 'levelselect') {
+    const { cards, backBtn } = getLevelSelectLayout();
+    if (pointInRect(x, y, backBtn)) {
+      game.state = 'title';
+      Sound.uiClick();
+      return true;
+    }
+    for (const c of cards) {
+      if (pointInRect(x, y, c)) {
+        if ((c.idx + 1) <= saveData.unlockedLevels) {
+          game.levelSelectIdx = c.idx;
+          Sound.uiClick();
+          startStageFromSelect(c.idx);
+        } else {
+          Sound.bump();
+        }
+        return true;
+      }
+    }
+    return true;
+  }
+  if (game.state === 'paused') {
+    const btns = getPauseButtons();
+    for (let i = 0; i < btns.length; i++) {
+      if (pointInRect(x, y, btns[i])) {
+        game.pauseCursor = i;
+        activatePauseOption(btns[i].id);
+        return true;
+      }
+    }
+    return true;
+  }
+  return false;
+}
+
 /* ---------- callbacks used by the simulation ---------- */
 game.onPlayerDead = function () {
   if (game.state === 'gameover' || game.state === 'victory') return;
@@ -5433,6 +6417,7 @@ game.onPlayerDead = function () {
   if (game.lives > 0) {
     game.pendingStart = true;
     game.pendingPower = 0;       // death costs you your power-up
+    saveActiveRun();
   } else {
     game.state = 'gameover';
     game.stateTime = 0;
@@ -5446,6 +6431,7 @@ game.onBossDefeated = function () {
   game.bossDefeated = true;
   game.score += 5000;
   game.victoryTimer = 0;
+  recordLevelBestTime();
   commitSave();
 };
 
@@ -5454,6 +6440,10 @@ function updatePlay(dt) {
   const world = game.world;
   if (!world) { newGame(); return; }
 
+  if (!world.levelComplete && !game.bossDefeated && !world.player.dead) {
+    game.levelElapsed += dt;
+  }
+
   world.update(dt);
 
   // the world may have been swapped out by a pipe warp
@@ -5461,7 +6451,8 @@ function updatePlay(dt) {
 
   if (game.pendingStart) {
     game.pendingStart = false;
-    startLevel(game.mapIndex);
+    const respawnMap = (game.mapIndex === 1 && MAIN_LEVELS[game.mainLevel]) ? MAIN_LEVELS[game.mainLevel].map : game.mapIndex;
+    startLevel(respawnMap);
     return;
   }
 
@@ -5488,8 +6479,29 @@ function update(dt) {
 
   switch (game.state) {
     case 'title':
-      if (Input.startPressed || Input.anyPressed) newGame();
+      if (Input.levelSelectPressed) { openLevelSelect(); break; }
+      if (Input.confirmPressed) {
+        if (saveData.activeRun) continueGame();
+        else newGame();
+      }
       break;
+
+    case 'levelselect': {
+      if (Input.backPressed) { game.state = 'title'; Sound.uiClick(); break; }
+      if (Input.menuLeft)  { game.levelSelectIdx = (game.levelSelectIdx + MAIN_LEVELS.length - 1) % MAIN_LEVELS.length; Sound.uiClick(); }
+      if (Input.menuRight) { game.levelSelectIdx = (game.levelSelectIdx + 1) % MAIN_LEVELS.length; Sound.uiClick(); }
+      if (Input.menuUp)    { game.levelSelectIdx = (game.levelSelectIdx + MAIN_LEVELS.length - 4) % MAIN_LEVELS.length; Sound.uiClick(); }
+      if (Input.menuDown)  { game.levelSelectIdx = (game.levelSelectIdx + 4) % MAIN_LEVELS.length; Sound.uiClick(); }
+      if (Input.confirmPressed) {
+        if ((game.levelSelectIdx + 1) <= saveData.unlockedLevels) {
+          Sound.uiClick();
+          startStageFromSelect(game.levelSelectIdx);
+        } else {
+          Sound.bump();
+        }
+      }
+      break;
+    }
 
     case 'intro': {
       game.stateTime += dt;
@@ -5507,14 +6519,21 @@ function update(dt) {
     }
 
     case 'play':
-      // the pause key (or start key) toggles the pause state from gameplay
-      if (Input.pausePressed || Input.startPressed) { togglePause(); break; }
+      // P / Escape / Enter / Gamepad Start toggles pause (Space jumps!)
+      if (Input.pausePressed || Input.enterPressed) { togglePause(); break; }
       updatePlay(dt);
       break;
 
-    case 'paused':
-      if (Input.pausePressed || Input.startPressed) togglePause();
+    case 'paused': {
+      const btns = getPauseButtons();
+      if (Input.backPressed || Input.pausePressed) { setPaused(false); break; }
+      if (Input.menuUp)   { game.pauseCursor = (game.pauseCursor + btns.length - 1) % btns.length; Sound.uiClick(); }
+      if (Input.menuDown) { game.pauseCursor = (game.pauseCursor + 1) % btns.length; Sound.uiClick(); }
+      if (Input.confirmPressed) {
+        activatePauseOption(btns[game.pauseCursor].id);
+      }
       break;
+    }
 
     case 'gameover':
       game.stateTime += dt;
@@ -5562,6 +6581,10 @@ function render() {
   switch (game.state) {
     case 'title':
       drawTitle(ctx);
+      break;
+
+    case 'levelselect':
+      drawLevelSelect(ctx);
       break;
 
     case 'intro':
@@ -5623,16 +6646,23 @@ function init() {
 
 // expose the few globals the earlier chunks close over
 window.addEventListener('load', () => {
-  // ensure audio can start on the first gesture, and lock landscape if supported
+  // Keep persistent capture-phase gesture unlockers so iOS Safari/PWA always recovers audio
+  // (including after backgrounding, locking screen, or flipping the hardware Silent switch)
+  let orientationTried = false;
   const kick = () => {
-    Sound.init(); Sound.resume();
-    if (screen.orientation && typeof screen.orientation.lock === 'function') {
+    Sound.unlock();
+    if (!orientationTried && screen.orientation && typeof screen.orientation.lock === 'function') {
+      orientationTried = true;
       screen.orientation.lock('landscape').catch(() => {});
     }
   };
-  window.addEventListener('pointerdown', kick, { once: true });
-  window.addEventListener('touchstart', kick, { once: true, passive: true });
-  window.addEventListener('keydown', kick, { once: true });
+  window.addEventListener('touchstart', kick, { capture: true, passive: true });
+  window.addEventListener('touchend', kick, { capture: true, passive: true });
+  window.addEventListener('pointerdown', kick, { capture: true, passive: true });
+  window.addEventListener('pointerup', kick, { capture: true, passive: true });
+  window.addEventListener('mousedown', kick, { capture: true, passive: true });
+  window.addEventListener('click', kick, { capture: true, passive: true });
+  window.addEventListener('keydown', kick, { capture: true });
 
   // register Service Worker & automated update detection (GitHub Pages / Add to Home Screen)
   if (location.protocol !== 'file:') {
@@ -5657,6 +6687,7 @@ window.addEventListener('load', () => {
 
     const applyUpdate = () => {
       if (reloading) return;
+      if (game.state === 'play' || game.state === 'paused') saveActiveRun();
       if (updateApplyBtn) {
         updateApplyBtn.disabled = true;
         updateApplyBtn.textContent = 'UPDATING...';
