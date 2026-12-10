@@ -20,3 +20,7 @@ Self-contained Progressive Web App (PWA) ready for GitHub Pages and iPhone (iOS 
 1. Open the GitHub Pages URL in **Safari** on iPhone (once while online so the Service Worker caches all files).
 2. Tap the **Share** button (`↑`) → **Add to Home Screen** → **Add**.
 3. Launch **Plumber Bros** from your Home Screen with its custom pixel-art logo, rotate your iPhone to **landscape**, and play — even in Airplane Mode / offline.
+
+## Automatic Updates
+
+When a new deployment is pushed to GitHub Pages, the installed PWA checks for updates automatically whenever the app is resumed from the background, reconnects to the internet, or every 5 minutes while open (checking both `sw.js` and `index.html` headers with cache bypass). When a new version is detected, a **NEW UPDATE READY** banner appears at the top of the screen so you can tap **UPDATE** to reload into the latest build without losing a run mid-level.

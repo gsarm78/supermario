@@ -38,8 +38,6 @@
     display: block;
     position: fixed; left: 0; top: 0;
     touch-action: none;
-    image-rendering: pixelated;
-    image-rendering: crisp-edges;
   }
   #rotate-overlay {
     display: none;
@@ -112,6 +110,61 @@
     color: #ffffff;
     margin: 0;
   }
+  #update-banner {
+    display: none;
+    position: fixed;
+    top: max(10px, var(--sat));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9000;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    background: rgba(0, 0, 0, 0.9);
+    border: 3px solid #fac000;
+    border-radius: 10px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+    color: #ffffff;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    white-space: nowrap;
+    max-width: calc(100vw - max(24px, var(--sal)) - max(24px, var(--sar)));
+    box-sizing: border-box;
+    pointer-events: auto;
+  }
+  #update-banner.visible {
+    display: flex;
+  }
+  #update-banner .update-label {
+    color: #fac000;
+  }
+  #update-banner button {
+    appearance: none;
+    border: 2px solid #ffffff;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.6px;
+    cursor: pointer;
+    padding: 5px 10px;
+    color: #ffffff;
+    touch-action: manipulation;
+  }
+  #update-banner #update-apply {
+    background: #00a800;
+    border-color: #a8f0a8;
+  }
+  #update-banner #update-apply:active {
+    transform: translateY(1px);
+  }
+  #update-banner #update-dismiss {
+    background: #333333;
+    border-color: #888888;
+    padding: 5px 8px;
+  }
 </style>
 </head>
 <body>
@@ -132,6 +185,11 @@
     <p class="rotate-title">ROTATE TO LANDSCAPE</p>
     <p class="rotate-sub">Turn your iPhone sideways to play in full-screen landscape mode.</p>
   </div>
+</div>
+<div id="update-banner" role="status" aria-live="polite">
+  <span class="update-label">NEW UPDATE READY</span>
+  <button id="update-apply" type="button">UPDATE</button>
+  <button id="update-dismiss" type="button" aria-label="Dismiss update notice">&times;</button>
 </div>
 <script>
 'use strict';
@@ -302,7 +360,7 @@ function loadSave() {
         highScore: s.highScore | 0,
         bestCoins: s.bestCoins | 0,
         totalCoins: s.totalCoins | 0,
-        unlockedLevels: clamp(s.unlockedLevels | 0, 1, 2),
+        unlockedLevels: clamp(s.unlockedLevels | 0, 1, 12),
         runs: s.runs | 0,
         bestTime: +s.bestTime || 0
       };
@@ -822,7 +880,21 @@ const LevelMgr = {
   built: false,
 
   buildAll() {
-    this.levels = [buildLevel1(), buildBonus(), buildLevel2()];
+    this.levels = [
+      buildLevel1(),    // 0: World 1-1
+      buildBonus(),     // 1: Bonus Room
+      buildLevel1_2(),  // 2: World 1-2
+      buildLevel1_3(),  // 3: World 1-3
+      buildLevel2(),    // 4: World 1-4 (Boss 1)
+      buildLevel2_1(),  // 5: World 2-1
+      buildLevel2_2(),  // 6: World 2-2
+      buildLevel2_3(),  // 7: World 2-3
+      buildLevel2_4(),  // 8: World 2-4 (Boss 2)
+      buildLevel3_1(),  // 9: World 3-1
+      buildLevel3_2(),  // 10: World 3-2
+      buildLevel3_3(),  // 11: World 3-3
+      buildLevel3_4()   // 12: World 3-4 (Final Boss)
+    ];
     this.built = true;
   },
 
@@ -892,7 +964,7 @@ function buildLevel1() {
 
   // ---- Section E: pit 38-40 with floating platform ----
   platRow(g, 38, 40, 9, T.BRICK);
-  setTile(g, 39, 9, T.QB);
+  setTile(g, 42, 9, T.QB);
   coinRow(g, 38, 40, 7);
 
   // ---- Section F: koopa + coin arc (46-53) ----
@@ -901,12 +973,13 @@ function buildLevel1() {
 
   // ---- Section G: 4-wide pit 56-59, high route above ----
   platRow(g, 55, 60, 9, T.BRICK);
-  setTile(g, 57, 9, T.QB);
-  setTile(g, 58, 9, T.QB);
+  setTile(g, 54, 9, T.QB);
+  setTile(g, 61, 9, T.QB);
   coinRow(g, 56, 59, 7);
 
   // ---- Section H: flat + ? (62-69) ----
   setTile(g, 65, 9, T.QB);
+  platRow(g, 66, 68, 9, T.BRICK);
   setTile(g, 67, 5, T.QB);
   spawns.push({ type: 'goomba', col: 66, row: 12 });
 
@@ -918,7 +991,7 @@ function buildLevel1() {
 
   // ---- Section J: pit 100-103 with mid platform ----
   platRow(g, 100, 103, 9, T.BRICK);
-  setTile(g, 101, 9, T.QB);
+  setTile(g, 98, 9, T.QB);
   coinRow(g, 101, 102, 7);
 
   // ---- Section K: long flat patrol (104-135) ----
@@ -933,7 +1006,7 @@ function buildLevel1() {
 
   // ---- Section L: pit 136-139 ----
   platRow(g, 136, 139, 9, T.BRICK);
-  setTile(g, 137, 9, T.QB);
+  setTile(g, 134, 9, T.QB);
   coinRow(g, 137, 138, 7);
 
   // ---- Section M: brick pyramid + ? (140-155) ----
@@ -941,8 +1014,8 @@ function buildLevel1() {
   fillRect(g, 142, 147, 12, 12, T.BRICK);
   fillRect(g, 143, 146, 11, 11, T.BRICK);
   fillRect(g, 144, 145, 10, 10, T.BRICK);
-  setTile(g, 144, 9, T.QB);
-  setTile(g, 145, 9, T.QB);
+  setTile(g, 144, 6, T.QB);
+  setTile(g, 145, 6, T.QB);
   spawns.push({ type: 'goomba', col: 150, row: 12 });
 
   // ---- Section N: piranha pipe 2 (150-165) ----
@@ -952,7 +1025,7 @@ function buildLevel1() {
 
   // ---- Section O: pit 172-175 + high platform ----
   platRow(g, 172, 175, 9, T.BRICK);
-  setTile(g, 173, 9, T.QB);
+  setTile(g, 170, 9, T.QB);
   coinRow(g, 173, 174, 7);
 
   // ---- Section P: final flat + stair to flag (176-239) ----
@@ -1001,8 +1074,8 @@ function buildBonus() {
 
   // ? blocks (fire flower / star)
   setTile(g, 10, 9, T.QB);
+  setTile(g, 14, 9, T.QB);
   setTile(g, 18, 9, T.QB);
-  setTile(g, 14, 6, T.QB);
 
   // brick structures
   platRow(g, 5, 7, 11, T.BRICK);
@@ -1097,7 +1170,7 @@ function buildLevel2() {
   }
   spawns.push({ type: 'goomba', col: 100, row: 12 });
   spawns.push({ type: 'koopa', col: 104, row: 12 });
-  qRow(g, 96, 98, 6);
+  qRow(g, 100, 102, 9);
 
   // ---- Section J: lava pit 108-112 ----
   platRow(g, 108, 112, 9, T.FORT);
@@ -1124,13 +1197,869 @@ function buildLevel2() {
   return {
     w: W, h: H, theme: 'fortress', tiles: g, spawns, warps,
     flagCol: -1,          // no flag; boss instead
-    name: 'WORLD 2-1',
-    sub: 'BOWSER CASTLE',
+    name: 'WORLD 1-4',
+    sub: 'STONE CITADEL',
     time: 400,
     bg: 'fortress',
-    hasBoss: true
+    hasBoss: true,
+    bossHp: 5,
+    bossSpeed: 52
   };
 }
+/* ===================== EXTRA LEVELS (10 NEW STAGES) =====================
+   Incremental difficulty across 3 Worlds x 4 Stages (12 main levels total):
+     World 1-2: Sunlit Hills     (overworld)
+     World 1-3: Crystal Cavern   (underground)
+     World 2-1: Skyway Bridges   (overworld)
+     World 2-2: Pipe Valley      (overworld)
+     World 2-3: Echoing Mines    (underground)
+     World 2-4: Magma Keep       (fortress + Bowser 6 HP)
+     World 3-1: Canyon Leaps     (overworld)
+     World 3-2: Abyssal Grotto   (underground)
+     World 3-3: Bullet Gauntlet  (overworld)
+     World 3-4: Bowser's Throne  (fortress + Final Bowser 8 HP)
+   ======================================================================== */
+
+function _addGroundWithPits(g, W, pits, tile = T.GROUND, pitTile = null) {
+  let c = 0;
+  for (const [p0, p1] of pits) {
+    if (p0 > c) fillRect(g, c, p0 - 1, 13, 14, tile);
+    if (pitTile) fillRect(g, p0, p1, 13, 14, pitTile);
+    c = p1 + 1;
+  }
+  if (c < W) fillRect(g, c, W - 1, 13, 14, tile);
+}
+
+function _addStair(g, startCol, height, dir = 1, tile = T.GROUND) {
+  for (let i = 0; i < height; i++) {
+    const col = dir > 0 ? startCol + i : startCol + (height - 1 - i);
+    fillRect(g, col, col, 12 - i, 12, tile);
+  }
+}
+
+function _addFlag(g, flagCol) {
+  for (let r = 4; r <= 12; r++) setTile(g, flagCol, r, T.FLAG);
+  setTile(g, flagCol, 13, T.GROUND);
+}
+
+/* ===================== WORLD 1-2: SUNLIT HILLS (overworld, 220 cols) ===================== */
+function buildLevel1_2() {
+  const W = 220, H = 17;
+  const g = emptyGrid(W, H);
+  const spawns = [], warps = [];
+
+  _addGroundWithPits(g, W, [[34, 36], [76, 79], [118, 121], [162, 165]]);
+
+  // Intro power-up & brick walkway
+  setTile(g, 14, 9, T.QB);
+  platRow(g, 20, 28, 9, T.BRICK);
+  setTile(g, 24, 9, T.QB);
+  coinRow(g, 21, 27, 7);
+  spawns.push({ type: 'goomba', col: 22, row: 12 }, { type: 'goomba', col: 28, row: 12 });
+
+  // Pit 1 (34-36) with brick bridge
+  platRow(g, 34, 36, 9, T.BRICK);
+  coinRow(g, 34, 36, 7);
+
+  // Rolling brick terraces & Koopas
+  platRow(g, 44, 52, 9, T.BRICK);
+  platRow(g, 54, 62, 10, T.BRICK);
+  platRow(g, 54, 62, 6, T.BRICK);
+  setTile(g, 58, 6, T.QB);
+  coinRow(g, 55, 61, 4);
+  spawns.push({ type: 'koopa', col: 48, row: 12 }, { type: 'goomba', col: 58, row: 12 });
+
+  // Piranha pipe before pit 2
+  makePipe(g, 68, 3);
+  spawns.push({ type: 'piranha', col: 68.5, row: 10 });
+
+  // Pit 2 (76-79) with bridge + ? on solid ground
+  platRow(g, 76, 79, 9, T.BRICK);
+  setTile(g, 73, 9, T.QB);
+  coinRow(g, 76, 79, 7);
+
+  // Mid-level staircase + Koopa patrol
+  _addStair(g, 84, 4, 1);
+  _addStair(g, 90, 4, -1);
+  spawns.push({ type: 'koopa', col: 98, row: 12 }, { type: 'goomba', col: 104, row: 12 }, { type: 'goomba', col: 108, row: 12 });
+  qRow(g, 100, 102, 9);
+  makePipe(g, 112, 2);
+  spawns.push({ type: 'piranha', col: 112.5, row: 11 });
+
+  // Pit 3 (118-121)
+  platRow(g, 118, 121, 9, T.BRICK);
+  coinRow(g, 119, 120, 7);
+
+  // Dual-tier brick highway
+  platRow(g, 128, 146, 9, T.BRICK);
+  platRow(g, 134, 142, 5, T.BRICK);
+  setTile(g, 138, 5, T.QB);
+  coinRow(g, 135, 141, 4);
+  spawns.push({ type: 'koopa', col: 132, row: 12 }, { type: 'goomba', col: 140, row: 12 }, { type: 'koopa', col: 148, row: 12 });
+
+  makePipe(g, 154, 3);
+  spawns.push({ type: 'piranha', col: 154.5, row: 10 });
+
+  // Pit 4 (162-165)
+  platRow(g, 162, 165, 9, T.BRICK);
+  setTile(g, 168, 9, T.QB);
+  coinRow(g, 162, 165, 7);
+
+  // Final run + staircase + flag
+  spawns.push({ type: 'goomba', col: 174, row: 12 }, { type: 'koopa', col: 180, row: 12 });
+  _addStair(g, 190, 8, 1);
+  _addFlag(g, 212);
+
+  return {
+    w: W, h: H, theme: 'overworld', tiles: g, spawns, warps,
+    flagCol: 212, name: 'WORLD 1-2', sub: 'SUNLIT HILLS', time: 300, bg: 'overworld'
+  };
+}
+
+/* ===================== WORLD 1-3: CRYSTAL CAVERN (underground, 220 cols) ===================== */
+function buildLevel1_3() {
+  const W = 220, H = 17;
+  const g = emptyGrid(W, H);
+  const spawns = [], warps = [];
+
+  _addGroundWithPits(g, W, [[42, 45], [88, 91], [132, 135], [170, 173]]);
+  // Cavern ceiling (with open shaft at the very end for the flagpole)
+  fillRect(g, 0, 192, 0, 2, T.GROUND);
+  fillRect(g, 0, 0, 0, 12, T.GROUND);
+
+  // Entrance power-up
+  setTile(g, 14, 9, T.QB);
+  coinRow(g, 18, 22, 9);
+  spawns.push({ type: 'goomba', col: 24, row: 12 }, { type: 'koopa', col: 32, row: 12 });
+
+  // Brick pillars & low ceiling section
+  fillRect(g, 28, 29, 10, 12, T.BRICK);
+  platRow(g, 32, 38, 8, T.BRICK);
+  setTile(g, 35, 8, T.QB);
+
+  // Pit 1 (42-45)
+  platRow(g, 42, 45, 9, T.BRICK);
+  coinRow(g, 43, 44, 7);
+
+  // Underground pipe gallery
+  makePipe(g, 52, 2);
+  spawns.push({ type: 'piranha', col: 52.5, row: 11 });
+  spawns.push({ type: 'goomba', col: 60, row: 12 }, { type: 'goomba', col: 64, row: 12 });
+  platRow(g, 58, 68, 8, T.BRICK);
+  setTile(g, 63, 8, T.QB);
+  makePipe(g, 74, 3);
+  spawns.push({ type: 'piranha', col: 74.5, row: 10 });
+  spawns.push({ type: 'koopa', col: 82, row: 12 });
+
+  // Pit 2 (88-91)
+  platRow(g, 89, 90, 9, T.BRICK);
+  coinRow(g, 88, 91, 7);
+
+  // Brick maze & coin chambers
+  platRow(g, 98, 114, 9, T.BRICK);
+  setTile(g, 104, 9, T.QB);
+  setTile(g, 108, 9, T.QB);
+  coinRow(g, 100, 112, 6);
+  spawns.push({ type: 'koopa', col: 102, row: 12 }, { type: 'goomba', col: 110, row: 12 }, { type: 'koopa', col: 120, row: 12 });
+
+  // Hanging stalactite-like ceiling dip
+  fillRect(g, 116, 126, 3, 4, T.GROUND);
+  coinRow(g, 118, 124, 9);
+
+  // Pit 3 (132-135)
+  platRow(g, 132, 135, 9, T.BRICK);
+  setTile(g, 129, 9, T.QB);
+  coinRow(g, 132, 135, 7);
+
+  // Cavern patrol + Piranha
+  spawns.push({ type: 'goomba', col: 142, row: 12 }, { type: 'koopa', col: 150, row: 12 }, { type: 'goomba', col: 156, row: 12 });
+  makePipe(g, 160, 3);
+  spawns.push({ type: 'piranha', col: 160.5, row: 10 });
+
+  // Pit 4 (170-173)
+  platRow(g, 170, 173, 10, T.BRICK);
+  coinRow(g, 171, 172, 8);
+
+  // Exit staircase & flag
+  _addStair(g, 182, 6, 1);
+  _addFlag(g, 212);
+
+  return {
+    w: W, h: H, theme: 'underground', tiles: g, spawns, warps,
+    flagCol: 212, name: 'WORLD 1-3', sub: 'CRYSTAL CAVERN', time: 300, bg: 'underground'
+  };
+}
+
+/* ===================== WORLD 2-1: SKYWAY BRIDGES (overworld, 230 cols) ===================== */
+function buildLevel2_1() {
+  const W = 230, H = 17;
+  const g = emptyGrid(W, H);
+  const spawns = [], warps = [];
+
+  // Wide chasms bridged by elevated platforms
+  _addGroundWithPits(g, W, [[26, 33], [60, 68], [102, 111], [146, 155], [182, 189]]);
+
+  setTile(g, 14, 9, T.QB);
+  spawns.push({ type: 'goomba', col: 19, row: 12 });
+
+  // Chasm 1 (26-33): 2 stepping bridges
+  platRow(g, 27, 29, 10, T.BRICK);
+  platRow(g, 31, 33, 8, T.BRICK);
+  coinRow(g, 27, 33, 6);
+
+  // Island 1 (34-59)
+  spawns.push({ type: 'koopa', col: 40, row: 12 }, { type: 'goomba', col: 47, row: 12 });
+  qRow(g, 42, 44, 9);
+  makePipe(g, 52, 3);
+  spawns.push({ type: 'piranha', col: 52.5, row: 10 });
+
+  // Chasm 2 (60-68): high & low routes
+  platRow(g, 61, 67, 10, T.BRICK);
+  platRow(g, 62, 66, 6, T.BRICK);
+  setTile(g, 64, 6, T.QB);
+  coinRow(g, 62, 66, 4);
+
+  // Island 2 (69-101) with first overworld Bullet Bill
+  spawns.push({ type: 'koopa', col: 76, row: 12 }, { type: 'goomba', col: 84, row: 12 }, { type: 'koopa', col: 92, row: 12 });
+  spawns.push({ type: 'bullet', col: 96, row: 8 });
+  platRow(g, 78, 86, 8, T.BRICK);
+  setTile(g, 82, 8, T.QB);
+
+  // Chasm 3 (102-111): 3 stepping stones
+  platRow(g, 103, 104, 10, T.FORT);
+  platRow(g, 106, 107, 8, T.FORT);
+  platRow(g, 109, 110, 10, T.FORT);
+  coinRow(g, 104, 109, 6);
+
+  // Island 3 (112-145)
+  makePipe(g, 118, 2);
+  spawns.push({ type: 'piranha', col: 118.5, row: 11 });
+  spawns.push({ type: 'koopa', col: 126, row: 12 }, { type: 'goomba', col: 132, row: 12 });
+  qRow(g, 128, 130, 9);
+  makePipe(g, 138, 3);
+  spawns.push({ type: 'piranha', col: 138.5, row: 10 });
+
+  // Chasm 4 (146-155) + Bullet Bill
+  platRow(g, 147, 149, 10, T.BRICK);
+  platRow(g, 152, 154, 8, T.BRICK);
+  setTile(g, 158, 9, T.QB);
+  coinRow(g, 148, 153, 6);
+  spawns.push({ type: 'bullet', col: 158, row: 7 });
+
+  // Island 4 (156-181)
+  spawns.push({ type: 'koopa', col: 164, row: 12 }, { type: 'goomba', col: 170, row: 12 }, { type: 'koopa', col: 176, row: 12 });
+  platRow(g, 166, 174, 9, T.BRICK);
+
+  // Chasm 5 (182-189)
+  platRow(g, 183, 185, 10, T.BRICK);
+  platRow(g, 187, 188, 9, T.BRICK);
+  coinRow(g, 183, 188, 7);
+
+  // Final climb & flag
+  _addStair(g, 198, 8, 1);
+  _addFlag(g, 222);
+
+  return {
+    w: W, h: H, theme: 'overworld', tiles: g, spawns, warps,
+    flagCol: 222, name: 'WORLD 2-1', sub: 'SKYWAY BRIDGES', time: 300, bg: 'overworld'
+  };
+}
+
+/* ===================== WORLD 2-2: PIPE VALLEY (overworld, 230 cols) ===================== */
+function buildLevel2_2() {
+  const W = 230, H = 17;
+  const g = emptyGrid(W, H);
+  const spawns = [], warps = [];
+
+  _addGroundWithPits(g, W, [[56, 59], [108, 111], [154, 158], [186, 189]]);
+
+  setTile(g, 13, 9, T.QB);
+  setTile(g, 15, 9, T.QB);
+
+  // Pipe forest section 1
+  makePipe(g, 20, 2);
+  makePipe(g, 28, 3);
+  spawns.push({ type: 'piranha', col: 28.5, row: 10 });
+  spawns.push({ type: 'goomba', col: 24, row: 12 }, { type: 'koopa', col: 34, row: 12 });
+  makePipe(g, 38, 4);
+  spawns.push({ type: 'piranha', col: 38.5, row: 9 });
+  makePipe(g, 48, 2);
+  spawns.push({ type: 'goomba', col: 44, row: 12 });
+  coinRow(g, 30, 36, 6);
+
+  // Pit 1 (56-59)
+  platRow(g, 56, 59, 9, T.BRICK);
+  setTile(g, 53, 9, T.QB);
+
+  // Pipe & overhead brick corridor
+  platRow(g, 66, 98, 5, T.BRICK);
+  coinRow(g, 70, 94, 4);
+  makePipe(g, 68, 3);
+  spawns.push({ type: 'piranha', col: 68.5, row: 10 });
+  spawns.push({ type: 'koopa', col: 75, row: 12 }, { type: 'goomba', col: 80, row: 12 });
+  makePipe(g, 84, 2);
+  spawns.push({ type: 'piranha', col: 84.5, row: 11 });
+  spawns.push({ type: 'koopa', col: 92, row: 12 });
+  makePipe(g, 98, 4);
+  spawns.push({ type: 'piranha', col: 98.5, row: 9 });
+
+  // Pit 2 (108-111) + Bullet Bill
+  platRow(g, 108, 111, 9, T.BRICK);
+  spawns.push({ type: 'bullet', col: 114, row: 8 });
+
+  // Valley floor & Koopa squad
+  qRow(g, 118, 120, 9);
+  spawns.push({ type: 'koopa', col: 122, row: 12 }, { type: 'goomba', col: 128, row: 12 }, { type: 'koopa', col: 134, row: 12 });
+  makePipe(g, 138, 3);
+  spawns.push({ type: 'piranha', col: 138.5, row: 10 });
+  makePipe(g, 146, 4);
+  spawns.push({ type: 'piranha', col: 146.5, row: 9 });
+
+  // Pit 3 (154-158)
+  platRow(g, 155, 157, 9, T.BRICK);
+  coinRow(g, 154, 158, 7);
+
+  // Final pipe gauntlet + Bullet Bill
+  spawns.push({ type: 'goomba', col: 164, row: 12 }, { type: 'koopa', col: 170, row: 12 });
+  makePipe(g, 174, 3);
+  spawns.push({ type: 'piranha', col: 174.5, row: 10 });
+  spawns.push({ type: 'bullet', col: 182, row: 8 });
+  setTile(g, 180, 9, T.QB);
+
+  // Pit 4 (186-189)
+  platRow(g, 187, 188, 9, T.BRICK);
+
+  _addStair(g, 198, 8, 1);
+  _addFlag(g, 222);
+
+  return {
+    w: W, h: H, theme: 'overworld', tiles: g, spawns, warps,
+    flagCol: 222, name: 'WORLD 2-2', sub: 'PIPE VALLEY', time: 300, bg: 'overworld'
+  };
+}
+
+/* ===================== WORLD 2-3: ECHOING MINES (underground, 240 cols) ===================== */
+function buildLevel2_3() {
+  const W = 240, H = 17;
+  const g = emptyGrid(W, H);
+  const spawns = [], warps = [];
+
+  _addGroundWithPits(g, W, [[32, 35], [64, 68], [100, 104], [136, 140], [168, 172], [194, 198]]);
+  fillRect(g, 0, 212, 0, 2, T.GROUND);
+  fillRect(g, 0, 0, 0, 12, T.GROUND);
+
+  setTile(g, 12, 9, T.QB);
+  setTile(g, 14, 9, T.QB);
+  spawns.push({ type: 'goomba', col: 20, row: 12 }, { type: 'koopa', col: 26, row: 12 });
+
+  // Pit 1 (32-35) with low ceiling dip above
+  fillRect(g, 30, 37, 3, 4, T.GROUND);
+  platRow(g, 33, 34, 10, T.BRICK);
+  coinRow(g, 32, 35, 8);
+
+  // Koopa shell alley
+  spawns.push({ type: 'koopa', col: 42, row: 12 }, { type: 'goomba', col: 48, row: 12 }, { type: 'goomba', col: 52, row: 12 }, { type: 'goomba', col: 56, row: 12 });
+  platRow(g, 44, 56, 8, T.BRICK);
+  setTile(g, 50, 8, T.QB);
+
+  // Pit 2 (64-68) + Bullet Bill
+  platRow(g, 65, 67, 10, T.BRICK);
+  spawns.push({ type: 'bullet', col: 72, row: 8 });
+
+  // Mine shaft pipes
+  makePipe(g, 76, 3);
+  spawns.push({ type: 'piranha', col: 76.5, row: 10 });
+  spawns.push({ type: 'koopa', col: 84, row: 12 }, { type: 'goomba', col: 90, row: 12 });
+  makePipe(g, 94, 2);
+  spawns.push({ type: 'piranha', col: 94.5, row: 11 });
+
+  // Pit 3 (100-104)
+  platRow(g, 101, 103, 9, T.FORT);
+  coinRow(g, 100, 104, 7);
+
+  // Double-deck cavern + Bullet Bill
+  platRow(g, 110, 130, 9, T.BRICK);
+  qRow(g, 118, 120, 9);
+  coinRow(g, 112, 128, 6);
+  spawns.push({ type: 'koopa', col: 114, row: 12 }, { type: 'koopa', col: 124, row: 12 });
+  spawns.push({ type: 'bullet', col: 132, row: 7 });
+
+  // Pit 4 (136-140)
+  fillRect(g, 134, 142, 3, 4, T.GROUND);
+  platRow(g, 137, 139, 10, T.FORT);
+
+  // Deep tunnel patrol
+  spawns.push({ type: 'goomba', col: 146, row: 12 }, { type: 'koopa', col: 152, row: 12 }, { type: 'goomba', col: 158, row: 12 });
+  makePipe(g, 162, 3);
+  spawns.push({ type: 'piranha', col: 162.5, row: 10 });
+
+  // Pit 5 (168-172) + Bullet Bill
+  platRow(g, 169, 171, 9, T.FORT);
+  setTile(g, 175, 9, T.QB);
+  spawns.push({ type: 'bullet', col: 178, row: 8 });
+
+  // Pre-exit skirmish
+  spawns.push({ type: 'koopa', col: 180, row: 12 }, { type: 'goomba', col: 186, row: 12 });
+  spawns.push({ type: 'bullet', col: 192, row: 9 });
+
+  // Pit 6 (194-198)
+  platRow(g, 195, 197, 10, T.FORT);
+  coinRow(g, 194, 198, 8);
+
+  _addStair(g, 206, 6, 1);
+  _addFlag(g, 232);
+
+  return {
+    w: W, h: H, theme: 'underground', tiles: g, spawns, warps,
+    flagCol: 232, name: 'WORLD 2-3', sub: 'ECHOING MINES', time: 320, bg: 'underground'
+  };
+}
+
+/* ===================== WORLD 2-4: MAGMA KEEP (fortress, 185 cols, Bowser 6 HP) ===================== */
+function buildLevel2_4() {
+  const W = 185, H = 17;
+  const g = emptyGrid(W, H);
+  const spawns = [], warps = [];
+
+  _addGroundWithPits(g, W, [[16, 21], [38, 44], [66, 72], [94, 100], [118, 124], [140, 145]], T.FORT, T.LAVA);
+  fillRect(g, 0, 0, 3, 12, T.FORT);
+  fillRect(g, W - 1, W - 1, 3, 12, T.FORT);
+
+  // Entrance power-ups
+  qRow(g, 8, 9, 9);
+
+  // Lava 1 (16-21): two narrow stepping stones
+  platRow(g, 17, 18, 10, T.FORT);
+  platRow(g, 20, 21, 9, T.FORT);
+  coinRow(g, 17, 21, 7);
+
+  // Patrol 1
+  spawns.push({ type: 'koopa', col: 26, row: 12 }, { type: 'goomba', col: 32, row: 12 });
+  makePipe(g, 34, 2);
+  spawns.push({ type: 'piranha', col: 34.5, row: 11 });
+
+  // Lava 2 (38-44) + Bullet Bill
+  platRow(g, 39, 40, 10, T.FORT);
+  platRow(g, 42, 43, 8, T.FORT);
+  spawns.push({ type: 'bullet', col: 46, row: 8 });
+
+  // Low-ceiling stone hall
+  fillRect(g, 46, 64, 3, 4, T.FORT);
+  spawns.push({ type: 'koopa', col: 50, row: 12 }, { type: 'goomba', col: 56, row: 12 }, { type: 'koopa', col: 61, row: 12 });
+  qRow(g, 52, 54, 9);
+
+  // Lava 3 (66-72)
+  platRow(g, 67, 68, 10, T.FORT);
+  platRow(g, 70, 71, 9, T.FORT);
+  coinRow(g, 67, 71, 7);
+
+  // Pipe & Bullet gauntlet
+  makePipe(g, 78, 3);
+  spawns.push({ type: 'piranha', col: 78.5, row: 10 });
+  spawns.push({ type: 'bullet', col: 84, row: 8 });
+  spawns.push({ type: 'koopa', col: 88, row: 12 });
+
+  // Lava 4 (94-100) + Bullet Bill
+  platRow(g, 95, 96, 10, T.FORT);
+  platRow(g, 98, 99, 8, T.FORT);
+  spawns.push({ type: 'bullet', col: 102, row: 7 });
+
+  // Mid-fortress ascent
+  _addStair(g, 104, 4, 1, T.FORT);
+  spawns.push({ type: 'goomba', col: 112, row: 12 }, { type: 'koopa', col: 115, row: 12 });
+  qRow(g, 110, 111, 9);
+
+  // Lava 5 (118-124)
+  platRow(g, 119, 120, 10, T.FORT);
+  platRow(g, 122, 123, 9, T.FORT);
+
+  // Final hallway before Boss
+  makePipe(g, 128, 2);
+  spawns.push({ type: 'piranha', col: 128.5, row: 11 });
+  spawns.push({ type: 'goomba', col: 134, row: 12 });
+  spawns.push({ type: 'bullet', col: 138, row: 8 });
+
+  // Lava 6 (140-145)
+  platRow(g, 141, 144, 9, T.FORT);
+
+  // Pre-boss power-ups (guarantees player can get Fire Flower)
+  qRow(g, 148, 150, 9);
+
+  // Boss Arena (154-184)
+  fillRect(g, 154, W - 1, 13, 14, T.FORT);
+  platRow(g, 158, 161, 9, T.FORT);
+  platRow(g, 173, 176, 9, T.FORT);
+  spawns.push({ type: 'boss', col: 170, row: 8 });
+
+  return {
+    w: W, h: H, theme: 'fortress', tiles: g, spawns, warps,
+    flagCol: -1, name: 'WORLD 2-4', sub: 'MAGMA KEEP', time: 400, bg: 'fortress',
+    hasBoss: true, bossHp: 6, bossSpeed: 60
+  };
+}
+
+/* ===================== WORLD 3-1: CANYON LEAPS (overworld, 250 cols) ===================== */
+function buildLevel3_1() {
+  const W = 250, H = 17;
+  const g = emptyGrid(W, H);
+  const spawns = [], warps = [];
+
+  _addGroundWithPits(g, W, [[22, 29], [46, 54], [76, 84], [108, 117], [142, 150], [176, 185], [206, 213]]);
+
+  qRow(g, 12, 13, 9);
+  spawns.push({ type: 'goomba', col: 17, row: 12 });
+
+  // Canyon 1 (22-29)
+  platRow(g, 23, 25, 10, T.BRICK);
+  platRow(g, 27, 28, 8, T.BRICK);
+  coinRow(g, 23, 28, 6);
+
+  // Mesa 1 (30-45)
+  spawns.push({ type: 'koopa', col: 34, row: 12 }, { type: 'goomba', col: 40, row: 12 });
+  makePipe(g, 42, 3);
+  spawns.push({ type: 'piranha', col: 42.5, row: 10 });
+
+  // Canyon 2 (46-54) + Bullet Bill
+  platRow(g, 47, 48, 10, T.FORT);
+  platRow(g, 50, 51, 8, T.FORT);
+  platRow(g, 53, 54, 10, T.FORT);
+  spawns.push({ type: 'bullet', col: 58, row: 7 });
+
+  // Mesa 2 (55-75)
+  qRow(g, 60, 61, 9);
+  spawns.push({ type: 'koopa', col: 62, row: 12 }, { type: 'goomba', col: 67, row: 12 }, { type: 'koopa', col: 72, row: 12 });
+
+  // Canyon 3 (76-84)
+  platRow(g, 77, 79, 9, T.BRICK);
+  setTile(g, 73, 9, T.QB);
+  platRow(g, 81, 83, 7, T.BRICK);
+  coinRow(g, 77, 83, 5);
+
+  // Mesa 3 (85-107)
+  makePipe(g, 90, 3);
+  spawns.push({ type: 'piranha', col: 90.5, row: 10 });
+  spawns.push({ type: 'koopa', col: 96, row: 12 }, { type: 'goomba', col: 102, row: 12 });
+  spawns.push({ type: 'bullet', col: 106, row: 8 });
+
+  // Canyon 4 (108-117): 3 narrow islands
+  platRow(g, 109, 110, 10, T.FORT);
+  platRow(g, 112, 113, 8, T.FORT);
+  platRow(g, 115, 116, 10, T.FORT);
+  coinRow(g, 109, 116, 6);
+
+  // Mesa 4 (118-141)
+  qRow(g, 122, 123, 9);
+  spawns.push({ type: 'goomba', col: 124, row: 12 }, { type: 'koopa', col: 130, row: 12 });
+  makePipe(g, 134, 4);
+  spawns.push({ type: 'piranha', col: 134.5, row: 9 });
+  spawns.push({ type: 'bullet', col: 140, row: 8 });
+
+  // Canyon 5 (142-150)
+  platRow(g, 143, 145, 9, T.BRICK);
+  platRow(g, 147, 149, 8, T.BRICK);
+  setTile(g, 153, 9, T.QB);
+
+  // Mesa 5 (151-175)
+  spawns.push({ type: 'koopa', col: 156, row: 12 }, { type: 'goomba', col: 162, row: 12 }, { type: 'koopa', col: 168, row: 12 });
+  makePipe(g, 171, 3);
+  spawns.push({ type: 'piranha', col: 171.5, row: 10 });
+  spawns.push({ type: 'bullet', col: 176, row: 7 });
+
+  // Canyon 6 (176-185)
+  platRow(g, 177, 178, 10, T.FORT);
+  platRow(g, 180, 181, 9, T.FORT);
+  platRow(g, 183, 184, 8, T.FORT);
+
+  // Mesa 6 (186-205)
+  spawns.push({ type: 'goomba', col: 190, row: 12 }, { type: 'koopa', col: 196, row: 12 });
+  spawns.push({ type: 'bullet', col: 204, row: 8 });
+  qRow(g, 194, 195, 9);
+
+  // Canyon 7 (206-213)
+  platRow(g, 207, 208, 10, T.BRICK);
+  platRow(g, 210, 212, 9, T.BRICK);
+
+  _addStair(g, 220, 8, 1);
+  _addFlag(g, 242);
+
+  return {
+    w: W, h: H, theme: 'overworld', tiles: g, spawns, warps,
+    flagCol: 242, name: 'WORLD 3-1', sub: 'CANYON LEAPS', time: 320, bg: 'overworld'
+  };
+}
+
+/* ===================== WORLD 3-2: ABYSSAL GROTTO (underground, 250 cols) ===================== */
+function buildLevel3_2() {
+  const W = 250, H = 17;
+  const g = emptyGrid(W, H);
+  const spawns = [], warps = [];
+
+  _addGroundWithPits(g, W, [[26, 30], [54, 58], [84, 89], [116, 121], [148, 153], [178, 183], [204, 208]]);
+  fillRect(g, 0, 224, 0, 2, T.GROUND);
+  fillRect(g, 0, 0, 0, 12, T.GROUND);
+
+  qRow(g, 12, 13, 9);
+  spawns.push({ type: 'goomba', col: 18, row: 12 }, { type: 'koopa', col: 22, row: 12 });
+
+  // Pit 1 (26-30) with ceiling dip
+  fillRect(g, 24, 32, 3, 4, T.GROUND);
+  platRow(g, 27, 29, 10, T.FORT);
+
+  // Tunnel 1
+  spawns.push({ type: 'koopa', col: 36, row: 12 }, { type: 'goomba', col: 42, row: 12 });
+  makePipe(g, 46, 3);
+  spawns.push({ type: 'piranha', col: 46.5, row: 10 });
+  spawns.push({ type: 'bullet', col: 52, row: 8 });
+
+  // Pit 2 (54-58)
+  platRow(g, 55, 57, 10, T.FORT);
+  coinRow(g, 54, 58, 8);
+
+  // Tunnel 2: split ceiling + Koopas
+  platRow(g, 64, 78, 8, T.BRICK);
+  setTile(g, 71, 8, T.QB);
+  spawns.push({ type: 'koopa', col: 66, row: 12 }, { type: 'goomba', col: 72, row: 12 }, { type: 'koopa', col: 78, row: 12 });
+
+  // Pit 3 (84-89) + Bullet Bill
+  fillRect(g, 83, 90, 3, 4, T.GROUND);
+  platRow(g, 85, 86, 10, T.FORT);
+  platRow(g, 88, 89, 9, T.FORT);
+  spawns.push({ type: 'bullet', col: 92, row: 8 });
+
+  // Tunnel 3: Piranha pair
+  makePipe(g, 96, 2);
+  spawns.push({ type: 'piranha', col: 96.5, row: 11 });
+  spawns.push({ type: 'goomba', col: 102, row: 12 }, { type: 'goomba', col: 106, row: 12 });
+  makePipe(g, 110, 3);
+  spawns.push({ type: 'piranha', col: 110.5, row: 10 });
+
+  // Pit 4 (116-121)
+  platRow(g, 117, 118, 10, T.FORT);
+  platRow(g, 120, 121, 9, T.FORT);
+  setTile(g, 120, 6, T.QB);
+
+  // Tunnel 4: Bullet Bill shaft
+  qRow(g, 126, 127, 9);
+  spawns.push({ type: 'koopa', col: 128, row: 12 }, { type: 'goomba', col: 134, row: 12 }, { type: 'koopa', col: 140, row: 12 });
+  spawns.push({ type: 'bullet', col: 136, row: 8 }, { type: 'bullet', col: 146, row: 9 });
+
+  // Pit 5 (148-153)
+  fillRect(g, 147, 154, 3, 4, T.GROUND);
+  platRow(g, 149, 150, 10, T.FORT);
+  platRow(g, 152, 153, 10, T.FORT);
+
+  // Tunnel 5
+  makePipe(g, 158, 3);
+  spawns.push({ type: 'piranha', col: 158.5, row: 10 });
+  spawns.push({ type: 'goomba', col: 166, row: 12 }, { type: 'koopa', col: 172, row: 12 });
+  spawns.push({ type: 'bullet', col: 176, row: 8 });
+
+  // Pit 6 (178-183)
+  platRow(g, 179, 180, 10, T.FORT);
+  platRow(g, 182, 183, 9, T.FORT);
+
+  // Tunnel 6
+  qRow(g, 188, 189, 9);
+  spawns.push({ type: 'koopa', col: 190, row: 12 }, { type: 'goomba', col: 196, row: 12 });
+  spawns.push({ type: 'bullet', col: 202, row: 8 });
+
+  // Pit 7 (204-208)
+  platRow(g, 205, 207, 10, T.FORT);
+
+  _addStair(g, 216, 6, 1);
+  _addFlag(g, 242);
+
+  return {
+    w: W, h: H, theme: 'underground', tiles: g, spawns, warps,
+    flagCol: 242, name: 'WORLD 3-2', sub: 'ABYSSAL GROTTO', time: 320, bg: 'underground'
+  };
+}
+
+/* ===================== WORLD 3-3: BULLET GAUNTLET (overworld, 260 cols) ===================== */
+function buildLevel3_3() {
+  const W = 260, H = 17;
+  const g = emptyGrid(W, H);
+  const spawns = [], warps = [];
+
+  _addGroundWithPits(g, W, [[24, 31], [52, 60], [84, 92], [116, 125], [150, 158], [184, 193], [214, 221]]);
+
+  qRow(g, 12, 14, 9);
+  spawns.push({ type: 'koopa', col: 18, row: 12 });
+
+  // Crossing 1 + Bullet
+  platRow(g, 25, 27, 10, T.BRICK);
+  platRow(g, 29, 30, 8, T.BRICK);
+  spawns.push({ type: 'bullet', col: 34, row: 8 });
+
+  // Island 1
+  spawns.push({ type: 'goomba', col: 36, row: 12 }, { type: 'koopa', col: 42, row: 12 });
+  makePipe(g, 46, 3);
+  spawns.push({ type: 'piranha', col: 46.5, row: 10 });
+
+  // Crossing 2 + Dual Bullets
+  platRow(g, 53, 54, 10, T.FORT);
+  platRow(g, 56, 57, 8, T.FORT);
+  platRow(g, 59, 60, 10, T.FORT);
+  spawns.push({ type: 'bullet', col: 62, row: 7 }, { type: 'bullet', col: 68, row: 9 });
+
+  // Island 2
+  qRow(g, 66, 67, 9);
+  spawns.push({ type: 'koopa', col: 70, row: 12 }, { type: 'goomba', col: 76, row: 12 });
+  makePipe(g, 80, 3);
+  spawns.push({ type: 'piranha', col: 80.5, row: 10 });
+
+  // Crossing 3
+  platRow(g, 85, 87, 9, T.BRICK);
+  platRow(g, 89, 91, 7, T.BRICK);
+  setTile(g, 95, 9, T.QB);
+  spawns.push({ type: 'bullet', col: 94, row: 8 });
+
+  // Island 3
+  spawns.push({ type: 'goomba', col: 98, row: 12 }, { type: 'koopa', col: 104, row: 12 }, { type: 'goomba', col: 110, row: 12 });
+  makePipe(g, 112, 4);
+  spawns.push({ type: 'piranha', col: 112.5, row: 9 });
+
+  // Crossing 4 + Bullet barrage
+  platRow(g, 117, 118, 10, T.FORT);
+  platRow(g, 120, 121, 8, T.FORT);
+  platRow(g, 123, 124, 10, T.FORT);
+  spawns.push({ type: 'bullet', col: 126, row: 7 }, { type: 'bullet', col: 132, row: 9 });
+
+  // Island 4
+  qRow(g, 130, 132, 9);
+  spawns.push({ type: 'koopa', col: 134, row: 12 }, { type: 'goomba', col: 140, row: 12 }, { type: 'koopa', col: 146, row: 12 });
+
+  // Crossing 5
+  platRow(g, 151, 153, 9, T.BRICK);
+  platRow(g, 155, 157, 8, T.BRICK);
+  spawns.push({ type: 'bullet', col: 160, row: 8 });
+
+  // Island 5
+  makePipe(g, 164, 3);
+  spawns.push({ type: 'piranha', col: 164.5, row: 10 });
+  spawns.push({ type: 'goomba', col: 170, row: 12 }, { type: 'koopa', col: 176, row: 12 });
+  makePipe(g, 180, 4);
+  spawns.push({ type: 'piranha', col: 180.5, row: 9 });
+
+  // Crossing 6 + Bullets
+  platRow(g, 185, 186, 10, T.FORT);
+  platRow(g, 188, 189, 8, T.FORT);
+  platRow(g, 191, 192, 10, T.FORT);
+  spawns.push({ type: 'bullet', col: 196, row: 7 }, { type: 'bullet', col: 204, row: 9 });
+
+  // Island 6
+  qRow(g, 198, 199, 9);
+  spawns.push({ type: 'koopa', col: 202, row: 12 }, { type: 'goomba', col: 208, row: 12 });
+
+  // Crossing 7
+  platRow(g, 215, 217, 10, T.BRICK);
+  platRow(g, 219, 220, 9, T.BRICK);
+  coinRow(g, 215, 220, 7);
+
+  _addStair(g, 228, 8, 1);
+  _addFlag(g, 252);
+
+  return {
+    w: W, h: H, theme: 'overworld', tiles: g, spawns, warps,
+    flagCol: 252, name: 'WORLD 3-3', sub: 'BULLET GAUNTLET', time: 340, bg: 'overworld'
+  };
+}
+
+/* ===================== WORLD 3-4: BOWSER'S THRONE (fortress, 210 cols, Final Bowser 8 HP) ===================== */
+function buildLevel3_4() {
+  const W = 210, H = 17;
+  const g = emptyGrid(W, H);
+  const spawns = [], warps = [];
+
+  _addGroundWithPits(g, W, [[16, 22], [38, 44], [64, 71], [90, 97], [116, 123], [140, 146], [160, 165]], T.FORT, T.LAVA);
+  fillRect(g, 0, 0, 3, 12, T.FORT);
+  fillRect(g, W - 1, W - 1, 3, 12, T.FORT);
+
+  // Starting power-ups
+  qRow(g, 8, 10, 9);
+
+  // Lava 1 (16-22)
+  platRow(g, 17, 18, 10, T.FORT);
+  platRow(g, 20, 21, 9, T.FORT);
+  spawns.push({ type: 'bullet', col: 24, row: 8 });
+
+  // Hall 1
+  spawns.push({ type: 'koopa', col: 26, row: 12 }, { type: 'goomba', col: 32, row: 12 });
+  makePipe(g, 34, 3);
+  spawns.push({ type: 'piranha', col: 34.5, row: 10 });
+
+  // Lava 2 (38-44)
+  platRow(g, 39, 40, 10, T.FORT);
+  platRow(g, 42, 43, 8, T.FORT);
+  spawns.push({ type: 'bullet', col: 46, row: 7 });
+
+  // Hall 2: low ceiling fortress corridor
+  fillRect(g, 46, 62, 3, 4, T.FORT);
+  qRow(g, 50, 51, 9);
+  spawns.push({ type: 'koopa', col: 50, row: 12 }, { type: 'goomba', col: 55, row: 12 }, { type: 'koopa', col: 60, row: 12 });
+
+  // Lava 3 (64-71)
+  platRow(g, 65, 66, 10, T.FORT);
+  platRow(g, 68, 69, 8, T.FORT);
+  spawns.push({ type: 'bullet', col: 74, row: 8 });
+
+  // Hall 3: pipe & fire gauntlet
+  makePipe(g, 76, 3);
+  spawns.push({ type: 'piranha', col: 76.5, row: 10 });
+  spawns.push({ type: 'goomba', col: 82, row: 12 });
+  makePipe(g, 86, 2);
+  spawns.push({ type: 'piranha', col: 86.5, row: 11 });
+
+  // Lava 4 (90-97)
+  platRow(g, 91, 92, 10, T.FORT);
+  platRow(g, 94, 96, 8, T.FORT);
+  spawns.push({ type: 'bullet', col: 100, row: 7 });
+
+  // Hall 4: multi-tier stone room
+  platRow(g, 102, 112, 8, T.FORT);
+  setTile(g, 107, 8, T.QB);
+  coinRow(g, 103, 111, 6);
+  spawns.push({ type: 'koopa', col: 104, row: 12 }, { type: 'koopa', col: 110, row: 12 });
+  spawns.push({ type: 'bullet', col: 114, row: 9 });
+
+  // Lava 5 (116-123)
+  platRow(g, 117, 118, 10, T.FORT);
+  platRow(g, 120, 122, 9, T.FORT);
+
+  // Hall 5
+  makePipe(g, 128, 3);
+  spawns.push({ type: 'piranha', col: 128.5, row: 10 });
+  spawns.push({ type: 'goomba', col: 134, row: 12 }, { type: 'koopa', col: 137, row: 12 });
+  spawns.push({ type: 'bullet', col: 139, row: 8 });
+
+  // Lava 6 (140-146)
+  platRow(g, 141, 142, 10, T.FORT);
+  platRow(g, 144, 145, 9, T.FORT);
+
+  // Hall 6: final approach
+  spawns.push({ type: 'goomba', col: 150, row: 12 }, { type: 'bullet', col: 156, row: 8 });
+  _addStair(g, 152, 4, 1, T.FORT);
+
+  // Lava 7 (160-165)
+  platRow(g, 161, 164, 9, T.FORT);
+
+  // Pre-boss supply station (Mushroom -> Fire Flower -> Star!)
+  qRow(g, 168, 170, 9);
+
+  // Final Boss Arena (174-209)
+  fillRect(g, 174, W - 1, 13, 14, T.FORT);
+  platRow(g, 178, 181, 9, T.FORT);
+  platRow(g, 189, 192, 6, T.FORT);
+  platRow(g, 198, 201, 9, T.FORT);
+  spawns.push({ type: 'boss', col: 195, row: 8 });
+
+  return {
+    w: W, h: H, theme: 'fortress', tiles: g, spawns, warps,
+    flagCol: -1, name: 'WORLD 3-4', sub: "BOWSER'S THRONE", time: 450, bg: 'fortress',
+    hasBoss: true, bossHp: 8, bossSpeed: 68
+  };
+}
+
 /* ===================== PHYSICS / COLLISION ===================== */
 const PHYS = {
   gravity: 1500,        // px/s^2
@@ -1508,10 +2437,21 @@ class Player extends Entity {
     if (res.wall) this.vx = 0;
     if (res.ceil) {
       this.vy = 0;
-      // Head hit a block: trigger its effect
-      const col = Math.floor((this.x + this.w / 2) / TILE);
+      // Head hit a block: check center first, then left/right edges so corner hits trigger reliably
       const row = Math.floor((this.y - 1) / TILE);
-      world.hitBlock(col, row);
+      const cMid = Math.floor((this.x + this.w / 2) / TILE);
+      const cLeft = Math.floor((this.x + 2) / TILE);
+      const cRight = Math.floor((this.x + this.w - 2) / TILE);
+      const lv = world.level;
+      let hitCol = cMid;
+      const tMid = getTile(lv.tiles, cMid, row);
+      if (tMid !== T.QB && tMid !== T.BRICK) {
+        if (getTile(lv.tiles, cLeft, row) === T.QB) hitCol = cLeft;
+        else if (getTile(lv.tiles, cRight, row) === T.QB) hitCol = cRight;
+        else if (getTile(lv.tiles, cLeft, row) === T.BRICK) hitCol = cLeft;
+        else if (getTile(lv.tiles, cRight, row) === T.BRICK) hitCol = cRight;
+      }
+      world.hitBlock(hitCol, row);
     }
 
     /* ----- Timers ----- */
@@ -1646,86 +2586,123 @@ class Player extends Entity {
     g.restore();
   }
 
-  drawSmall(g, w, h, hat, shirt, overall, moving, frame, bodyColor) {
+  _drawHero3D(g, w, h, hat, shirt, overall, moving, frame, bodyColor, isSuper) {
     const hw = w / 2;
-    // Head
-    g.fillStyle = bodyColor || P.skin;
-    g.fillRect(-hw + 2, -h + 2, w - 4, 10);          // face
-    // Hat
-    g.fillStyle = bodyColor || hat;
-    g.fillRect(-hw + 1, -h, w - 2, 4);
-    g.fillRect(-hw + 3, -h - 2, w - 6, 2);
-    // Eyes
-    g.fillStyle = P.black;
-    g.fillRect(-hw + 5, -h + 5, 2, 3);
-    g.fillRect(-hw + w - 7, -h + 5, 2, 3);
-    // Mustache
-    g.fillStyle = P.gold;
-    g.fillRect(-hw + 4, -h + 9, w - 8, 2);
-    // Shirt
-    g.fillStyle = bodyColor || shirt;
-    g.fillRect(-hw + 2, -h + 12, w - 4, 6);
-    // Overalls
-    g.fillStyle = bodyColor || overall;
-    g.fillRect(-hw + 2, -h + 16, w - 4, 8);
-    // Arms
-    g.fillStyle = bodyColor || shirt;
-    const armY = -h + 13 + (moving ? Math.sin(frame * 1.5) * 2 : 0);
-    g.fillRect(-hw - 2, armY, 4, 6);
-    g.fillRect(-hw + w - 2, armY, 4, 6);
-    // Legs
-    g.fillStyle = bodyColor || overall;
-    const legOffset = moving ? Math.sin(frame * 2) * 3 : 0;
-    g.fillRect(-hw + 3, -4, 5, 4 + legOffset);
-    g.fillRect(-hw + w - 8, -4, 5, 4 - legOffset);
-    // Shoes
-    g.fillStyle = P.gold;
-    g.fillRect(-hw + 2, -2 + (moving ? legOffset : 0), 6, 2);
-    g.fillRect(-hw + w - 8, -2 + (moving ? -legOffset : 0), 6, 2);
+    const headH = isSuper ? 16 : 12;
+    const bodyH = h - headH;
+    const jumping = !this.onGround;
+    const stride = jumping ? (isSuper ? 4.5 : 3.2) : (moving ? Math.sin(frame * 1.9) * (isSuper ? 4.2 : 3) : 0);
+
+    const shaded = (x0, y0, r, cLight, cMid, cDark) => {
+      if (bodyColor) return bodyColor;
+      const rg = g.createRadialGradient(x0, y0, r * 0.1, x0 + r * 0.25, y0 + r * 0.35, r * 1.25);
+      rg.addColorStop(0, cLight);
+      rg.addColorStop(0.55, cMid);
+      rg.addColorStop(1, cDark);
+      return rg;
+    };
+
+    const redFill = (x, y, r) => hat === P.white
+      ? shaded(x, y, r, '#ffffff', '#edf2fa', '#aeb8c8')
+      : shaded(x, y, r, '#ff5a3a', '#dc2208', '#7d0a00');
+    const overallFill = (x, y, r) => overall === P.red
+      ? shaded(x, y, r, '#ff5238', '#d41e08', '#720800')
+      : shaded(x, y, r, '#4690ff', '#0c52e0', '#042272');
+    const skinFill = (x, y, r) => shaded(x, y, r, '#ffd6a8', '#f8a862', '#b8622a');
+    const gloveFill = (x, y, r) => shaded(x, y, r, '#ffffff', '#e8eef6', '#a4b0c2');
+    const bootFill = (x, y, r) => shaded(x, y, r, '#a85a20', '#6a3008', '#2e1200');
+
+    // Soft grounded ambient occlusion shadow
+    if (this.onGround) {
+      const sg = g.createRadialGradient(0, 0, 1, 0, 0, hw * 1.15);
+      sg.addColorStop(0, 'rgba(0,0,0,0.42)');
+      sg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = sg;
+      g.beginPath(); g.ellipse(0, 0.5, hw * 1.15, 3.6, 0, 0, Math.PI * 2); g.fill();
+    }
+
+    // Back arm (raised fist when jumping)
+    if (jumping) {
+      g.fillStyle = redFill(hw - 1, -h + 2, 10);
+      g.beginPath(); g.roundRect(hw - 3, -h - (isSuper ? 5 : 3), isSuper ? 6 : 5, isSuper ? 18 : 12, 3); g.fill();
+      g.fillStyle = gloveFill(hw - 1, -h - (isSuper ? 7 : 5), 5);
+      g.beginPath(); g.arc(hw, -h - (isSuper ? 6 : 4), isSuper ? 4 : 3.2, 0, Math.PI * 2); g.fill();
+    } else {
+      const ay = -h + headH + 2 - stride * 0.5;
+      g.fillStyle = redFill(hw - 1, ay + 2, 7);
+      g.beginPath(); g.roundRect(hw - 2, ay, isSuper ? 5 : 4, isSuper ? 9 : 6, 2.5); g.fill();
+      g.fillStyle = gloveFill(hw, ay + (isSuper ? 9 : 6), 4);
+      g.beginPath(); g.arc(hw + 0.5, ay + (isSuper ? 9.5 : 6.5), isSuper ? 3.4 : 2.8, 0, Math.PI * 2); g.fill();
+    }
+
+    // Legs & rounded leather boots
+    const legH = isSuper ? 9 : 6;
+    g.fillStyle = overallFill(0, -6, 10);
+    g.beginPath(); g.roundRect(-hw + 2.5 - stride * 0.65, -legH, isSuper ? 6.5 : 5, legH - 1, 2); g.fill();
+    g.beginPath(); g.roundRect(hw - (isSuper ? 9 : 7.5) + stride * 0.65, -legH, isSuper ? 6.5 : 5, legH - 1, 2); g.fill();
+
+    for (const bx of [-hw + 5 - stride * 0.65, hw - 4 + stride * 0.65]) {
+      g.fillStyle = bootFill(bx - 1, -3, 6);
+      g.beginPath(); g.ellipse(bx, -2.5, isSuper ? 5.2 : 4.2, isSuper ? 2.8 : 2.2, 0, 0, Math.PI * 2); g.fill();
+    }
+
+    // Rounded torso (shirt + 3D denim overalls + straps + glossy gold buttons)
+    g.fillStyle = redFill(-2, -h + headH + 3, 12);
+    g.beginPath(); g.roundRect(-hw + 2, -h + headH - 1, w - 4, isSuper ? 12 : 8, 4); g.fill();
+
+    g.fillStyle = overallFill(-2, -h + headH + 9, bodyH);
+    g.beginPath(); g.roundRect(-hw + 2, -h + headH + (isSuper ? 6 : 4), w - 4, bodyH - (isSuper ? 10 : 7), 4); g.fill();
+    // Straps
+    g.fillRect(-hw + 4, -h + headH, isSuper ? 3.5 : 2.8, isSuper ? 8 : 5);
+    g.fillRect(hw - (isSuper ? 7.5 : 6.8), -h + headH, isSuper ? 3.5 : 2.8, isSuper ? 8 : 5);
+    // Glossy gold buttons
+    for (const bx of [-hw + 5.8, hw - 5.8]) {
+      const by = -h + headH + (isSuper ? 9 : 6);
+      const bg = g.createRadialGradient(bx - 0.6, by - 0.6, 0.3, bx, by, 2.2);
+      bg.addColorStop(0, '#fffbe0'); bg.addColorStop(0.5, '#fac000'); bg.addColorStop(1, '#8c4c00');
+      g.fillStyle = bg;
+      g.beginPath(); g.arc(bx, by, isSuper ? 2.0 : 1.5, 0, Math.PI * 2); g.fill();
+    }
+
+    // Front arm & shaded white glove
+    const fay = -h + headH + 2 + stride * 0.55;
+    g.fillStyle = redFill(-hw, fay + 2, 7);
+    g.beginPath(); g.roundRect(-hw - 2.5, fay, isSuper ? 5.5 : 4.5, isSuper ? 9 : 6.5, 2.5); g.fill();
+    g.fillStyle = gloveFill(-hw - 0.5, fay + (isSuper ? 9 : 6.5), 4);
+    g.beginPath(); g.arc(-hw, fay + (isSuper ? 9.5 : 7), isSuper ? 3.5 : 2.8, 0, Math.PI * 2); g.fill();
+
+    // Sculpted head, nose, sideburn hair, expressive eye & mustache
+    g.fillStyle = skinFill(-1, -h + headH * 0.45, headH * 0.75);
+    g.beginPath(); g.ellipse(0, -h + headH * 0.55, hw - 1.5, headH * 0.48, 0, 0, Math.PI * 2); g.fill();
+    // Hair & sideburn
+    g.fillStyle = '#4a2004';
+    g.beginPath(); g.ellipse(-hw + 4, -h + headH * 0.52, 3.6, headH * 0.32, 0, 0, Math.PI * 2); g.fill();
+    // Rounded 3D nose
+    g.fillStyle = skinFill(hw - 1, -h + headH * 0.52, 4.5);
+    g.beginPath(); g.ellipse(hw - 0.5, -h + headH * 0.56, isSuper ? 4 : 3.2, isSuper ? 3 : 2.4, 0, 0, Math.PI * 2); g.fill();
+    // Eye with white highlight
+    g.fillStyle = '#121820';
+    g.beginPath(); g.ellipse(hw - 5.2, -h + headH * 0.44, 1.5, isSuper ? 2.6 : 2.0, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.arc(hw - 5.6, -h + headH * 0.36, 0.9, 0, Math.PI * 2); g.fill();
+    // Sculpted mustache
+    g.fillStyle = '#3a1600';
+    g.beginPath(); g.ellipse(hw - 4, -h + headH * 0.78, isSuper ? 5.2 : 4.2, isSuper ? 2.1 : 1.7, 0.08, 0, Math.PI * 2); g.fill();
+
+    // 3D shaded cap dome + forward brim + white emblem
+    g.fillStyle = redFill(-2, -h - 1, hw);
+    g.beginPath(); g.ellipse(-0.5, -h + 1, hw - 0.5, isSuper ? 5.8 : 4.6, 0, Math.PI, 0); g.fill();
+    g.beginPath(); g.roundRect(-hw + 1, -h + 0.5, w + (isSuper ? 3 : 2), isSuper ? 3.4 : 2.8, 1.5); g.fill();
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.arc(2, -h - 1.5, isSuper ? 2.6 : 2.0, 0, Math.PI * 2); g.fill();
+  }
+
+  drawSmall(g, w, h, hat, shirt, overall, moving, frame, bodyColor) {
+    this._drawHero3D(g, w, h, hat, shirt, overall, moving, frame, bodyColor, false);
   }
 
   drawSuper(g, w, h, hat, shirt, overall, moving, frame, bodyColor) {
-    const hw = w / 2;
-    const headH = 14;
-    const bodyH = h - headH;
-    // Head
-    g.fillStyle = bodyColor || P.skin;
-    g.fillRect(-hw + 3, -h + 2, w - 6, headH - 2);
-    // Hat
-    g.fillStyle = bodyColor || hat;
-    g.fillRect(-hw + 2, -h, w - 4, 4);
-    g.fillRect(-hw + 4, -h - 2, w - 8, 2);
-    // Eyes
-    g.fillStyle = P.black;
-    g.fillRect(-hw + 6, -h + 6, 2, 4);
-    g.fillRect(-hw + w - 8, -h + 6, 2, 4);
-    // Mustache
-    g.fillStyle = P.gold;
-    g.fillRect(-hw + 5, -h + 11, w - 10, 2);
-    // Shirt
-    g.fillStyle = bodyColor || shirt;
-    g.fillRect(-hw + 2, -h + headH, w - 4, 8);
-    // Overalls
-    g.fillStyle = bodyColor || overall;
-    g.fillRect(-hw + 2, -h + headH + 6, w - 4, bodyH - 10);
-    // Arms
-    g.fillStyle = bodyColor || shirt;
-    const armY = -h + headH + 2 + (moving ? Math.sin(frame * 1.5) * 3 : 0);
-    g.fillRect(-hw - 3, armY, 5, 8);
-    g.fillRect(-hw + w - 2, armY, 5, 8);
-    // Hands
-    g.fillStyle = bodyColor || P.skin;
-    g.fillRect(-hw - 3, armY + 6, 5, 4);
-    g.fillRect(-hw + w - 2, armY + 6, 5, 4);
-    // Legs
-    g.fillStyle = bodyColor || overall;
-    const legOffset = moving ? Math.sin(frame * 2) * 4 : 0;
-    g.fillRect(-hw + 4, -4, 6, 4 + legOffset);
-    g.fillRect(-hw + w - 10, -4, 6, 4 - legOffset);
-    // Shoes
-    g.fillStyle = P.gold;
-    g.fillRect(-hw + 3, -2 + (moving ? legOffset : 0), 7, 2);
-    g.fillRect(-hw + w - 10, -2 + (moving ? -legOffset : 0), 7, 2);
+    this._drawHero3D(g, w, h, hat, shirt, overall, moving, frame, bodyColor, true);
   }
 }
 /* ===================== ENEMIES ===================== */
@@ -1828,29 +2805,43 @@ class Goomba extends Enemy {
     const hw = w / 2;
     const t = performance.now() / 1000;
     const wiggle = Math.sin(t * 8 + this.x * 0.01) * 1.5;
-    // Body (mushhead)
-    g.fillStyle = P.gold;
+    // Soft ground shadow
+    g.fillStyle = 'rgba(0,0,0,0.28)';
+    g.beginPath(); g.ellipse(0, 0.5, hw * 0.95, 3, 0, 0, Math.PI * 2); g.fill();
+    // Rounded dark feet
+    g.fillStyle = '#261006';
+    g.beginPath(); g.ellipse(-hw + 6, -2.5 + wiggle, 5, 3, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(hw - 6, -2.5 - wiggle, 5, 3, 0, 0, Math.PI * 2); g.fill();
+    // Cream lower stem
+    const st = g.createLinearGradient(-hw + 4, -h * 0.35, hw - 4, -h * 0.1);
+    st.addColorStop(0, '#ffe8c2'); st.addColorStop(1, '#c48d52');
+    g.fillStyle = st;
+    g.beginPath(); g.ellipse(0, -h * 0.25, hw * 0.62, h * 0.2, 0, 0, Math.PI * 2); g.fill();
+    // 3D shaded mushroom cap
+    const cg = g.createRadialGradient(-4, -h * 0.72, 2, 0, -h * 0.5, hw * 1.15);
+    cg.addColorStop(0, '#df8838');
+    cg.addColorStop(0.55, '#9e4c14');
+    cg.addColorStop(1, '#4c1e04');
+    g.fillStyle = cg;
     g.beginPath();
-    g.ellipse(0, -h * 0.45, hw - 1, h * 0.42, 0, 0, Math.PI * 2);
+    g.ellipse(0, -h * 0.54, hw - 0.5, h * 0.42, 0, 0, Math.PI * 2);
     g.fill();
-    // Darker bottom
-    g.fillStyle = P.gold;
-    g.fillRect(-hw + 2, -h * 0.35, w - 4, h * 0.2);
-    // Eyes
-    g.fillStyle = P.white;
-    g.fillRect(-hw + 4, -h * 0.62, 5, 7);
-    g.fillRect(hw - 9, -h * 0.62, 5, 7);
-    g.fillStyle = P.black;
-    g.fillRect(-hw + 5, -h * 0.58, 3, 4);
-    g.fillRect(hw - 8, -h * 0.58, 3, 4);
-    // Angry eyebrows
-    g.fillStyle = P.black;
-    g.fillRect(-hw + 3, -h * 0.68, 6, 2);
-    g.fillRect(hw - 9, -h * 0.68, 6, 2);
-    // Feet
-    g.fillStyle = P.black;
-    g.fillRect(-hw + 1, -3 + wiggle, 8, 3);
-    g.fillRect(hw - 9, -3 - wiggle, 8, 3);
+    // Expressive eyes with sclera & specular dot
+    for (const ex of [-4.5, 4.5]) {
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.ellipse(ex, -h * 0.54, 2.8, 3.8, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#121212';
+      g.beginPath(); g.ellipse(ex, -h * 0.52, 1.4, 2.2, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.arc(ex - 0.5, -h * 0.58, 0.7, 0, Math.PI * 2); g.fill();
+    }
+    // Furrowed angry eyebrows
+    g.strokeStyle = '#240c00';
+    g.lineWidth = 2.4;
+    g.beginPath();
+    g.moveTo(-8, -h * 0.70); g.lineTo(-1.5, -h * 0.61);
+    g.moveTo(8, -h * 0.70); g.lineTo(1.5, -h * 0.61);
+    g.stroke();
   }
 }
 
@@ -1876,9 +2867,7 @@ class KoopaTroopa extends Enemy {
     }
   }
   update(dt, world) {
-    if (this.state === 'shell_move') {
-      // Check if it hit an enemy (handled in world collision)
-    }
+    if (this.kickGrace > 0) this.kickGrace -= dt;
     super.update(dt, world);
   }
   toShell() {
@@ -1886,12 +2875,16 @@ class KoopaTroopa extends Enemy {
     this.w = 26; this.h = 26;
     this.y += 8;
     this.speed = 0;
+    this.harmful = false;
+    this.kickGrace = 0.15;
     Sound.stomp();
   }
   kick(dir) {
     this.state = 'shell_move';
     this.dir = dir;
     this.speed = PHYS.shellWalk;
+    this.harmful = true;
+    this.kickGrace = 0.25;
     Sound.kick();
   }
   drawEnemy(g, w, h) {
@@ -1905,49 +2898,52 @@ class KoopaTroopa extends Enemy {
     const hw = w / 2;
     const t = performance.now() / 1000;
     const step = Math.sin(t * 6 + this.x * 0.01) * 2;
-    // Shell (body)
-    g.fillStyle = P.green;
-    g.beginPath();
-    g.ellipse(0, -h * 0.42, hw - 1, h * 0.38, 0, 0, Math.PI * 2);
-    g.fill();
-    // Shell rim
-    g.fillStyle = P.cream;
-    g.beginPath();
-    g.ellipse(0, -h * 0.3, hw - 3, h * 0.16, 0, 0, Math.PI * 2);
-    g.fill();
-    // Head
-    g.fillStyle = P.green;
+    // Ground contact shadow
+    g.fillStyle = 'rgba(0,0,0,0.28)';
+    g.beginPath(); g.ellipse(0, 0.5, hw * 0.95, 3, 0, 0, Math.PI * 2); g.fill();
+    // Rounded orange boots
+    g.fillStyle = '#e06a00';
+    g.beginPath(); g.ellipse(-5, -2.5 + step, 4.8, 2.8, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(5, -2.5 - step, 4.8, 2.8, 0, 0, Math.PI * 2); g.fill();
+    // Glossy 3D emerald shell
+    const sg = g.createRadialGradient(-3, -h * 0.58, 2, 0, -h * 0.42, hw * 1.15);
+    sg.addColorStop(0, '#88ff70');
+    sg.addColorStop(0.45, '#1cc432');
+    sg.addColorStop(1, '#085614');
+    g.fillStyle = sg;
+    g.beginPath(); g.ellipse(0, -h * 0.42, hw - 0.5, h * 0.36, 0, 0, Math.PI * 2); g.fill();
+    // Cream belly rim
+    g.fillStyle = '#fff0c2';
+    g.beginPath(); g.ellipse(0, -h * 0.25, hw - 2.5, h * 0.13, 0, 0, Math.PI * 2); g.fill();
+    // 3D shaded head
     const hx = this.dir * (hw - 4);
-    g.fillRect(hx - 5, -h * 0.78, 10, 10);
-    // Eye
-    g.fillStyle = P.white;
-    g.fillRect(hx - 2 + this.dir * 2, -h * 0.74, 4, 5);
-    g.fillStyle = P.black;
-    g.fillRect(hx - 1 + this.dir * 2, -h * 0.72, 2, 3);
-    // Feet
-    g.fillStyle = P.orange;
-    g.fillRect(-hw + 2, -3 + step, 8, 3);
-    g.fillRect(hw - 10, -3 - step, 8, 3);
+    const hg = g.createRadialGradient(hx - 1, -h * 0.80, 1, hx, -h * 0.72, 8);
+    hg.addColorStop(0, '#ffe888'); hg.addColorStop(0.6, '#f0b830'); hg.addColorStop(1, '#a06c08');
+    g.fillStyle = hg;
+    g.beginPath(); g.ellipse(hx, -h * 0.72, 6, 6.5, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.ellipse(hx + this.dir * 2, -h * 0.75, 2.2, 3, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#121212';
+    g.beginPath(); g.ellipse(hx + this.dir * 2.5, -h * 0.74, 1.1, 1.8, 0, 0, Math.PI * 2); g.fill();
   }
   drawShell(g, w, h) {
     const hw = w / 2;
     const t = performance.now() / 200;
     const spin = this.state === 'shell_move' ? t * 4 : 0;
-    // Shell
-    g.fillStyle = P.green;
-    g.beginPath();
-    g.ellipse(0, -h * 0.4, hw - 1, h * 0.38, 0, 0, Math.PI * 2);
-    g.fill();
-    // Rim
-    g.fillStyle = P.cream;
-    g.beginPath();
-    g.ellipse(0, -h * 0.28, hw - 3, h * 0.16, 0, 0, Math.PI * 2);
-    g.fill();
-    // Pattern
-    g.fillStyle = P.olive;
+    g.fillStyle = 'rgba(0,0,0,0.28)';
+    g.beginPath(); g.ellipse(0, 0.5, hw * 0.95, 3, 0, 0, Math.PI * 2); g.fill();
+    const sg = g.createRadialGradient(-3, -h * 0.58, 2, 0, -h * 0.42, hw * 1.15);
+    sg.addColorStop(0, '#90ff78');
+    sg.addColorStop(0.45, '#1cc432');
+    sg.addColorStop(1, '#085614');
+    g.fillStyle = sg;
+    g.beginPath(); g.ellipse(0, -h * 0.42, hw - 0.5, h * 0.38, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff0c2';
+    g.beginPath(); g.ellipse(0, -h * 0.24, hw - 2.5, h * 0.14, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(6, 64, 14, 0.55)';
     for (let i = 0; i < 3; i++) {
       const a = spin + i * 2.1;
-      g.fillRect(Math.cos(a) * 6 - 2, -h * 0.4 + Math.sin(a) * 5 - 2, 4, 4);
+      g.beginPath(); g.arc(Math.cos(a) * 6, -h * 0.42 + Math.sin(a) * 4, 2.6, 0, Math.PI * 2); g.fill();
     }
   }
 }
@@ -2038,6 +3034,7 @@ class BulletBill extends Enemy {
     this.vx = this.dir * this.speed;
     this.vy = 0;
     this.dead = false;
+    this.active = false;
   }
   think(dt, world) {
     this.vx = this.dir * this.speed;
@@ -2046,6 +3043,11 @@ class BulletBill extends Enemy {
   }
   update(dt, world) {
     if (this.dead) { this.updateDead(dt); return; }
+    // Wait dormant until approaching the right edge of the camera
+    if (!this.active) {
+      if (this.x <= camera.x + VW + 120) this.active = true;
+      else return;
+    }
     this.x += this.vx * dt;
     this.y += this.vy * dt;
     if (this.flash > 0) this.flash -= dt;
@@ -2569,7 +3571,12 @@ class World {
           break;
         }
         case 'bullet': e = new BulletBill(x, (s.row + 1) * TILE - 22, -1); break;
-        case 'boss': e = new Bowser(x, (s.row + 1) * TILE - 92); break;
+        case 'boss': {
+          e = new Bowser(x, (s.row + 1) * TILE - 92);
+          if (this.level.bossHp) { e.hp = this.level.bossHp; e.maxHp = this.level.bossHp; }
+          if (this.level.bossSpeed) { e.baseSpeed = this.level.bossSpeed; e.speed = this.level.bossSpeed; }
+          break;
+        }
       }
       if (e) { e.world = this; this.enemies.push(e); }
     }
@@ -2600,8 +3607,8 @@ class World {
       e.update(dt, this);
       if (e.remove || e.removed) { this.enemies.splice(i, 1); continue; }
       if (e.dead && e.deadTimer > 1.2) { this.enemies.splice(i, 1); continue; }
-      // Remove off-screen bullets
-      if (e instanceof BulletBill && (e.x < camera.x - 200 || e.x > camera.x + VW + 200)) {
+      // Remove bullets only after they have activated and flown off-screen
+      if (e instanceof BulletBill && e.active && (e.x < camera.x - 200 || e.x > camera.x + VW + 300)) {
         this.enemies.splice(i, 1);
       }
     }
@@ -2657,11 +3664,15 @@ class World {
 
       // Stomp? (player falling and feet in the enemy's top half)
       const isStomp = p.vy > 0 && (p.y + p.h) < e.y + e.h * 0.55;
-      if (isStomp && e.stompable) {
+      if (e instanceof KoopaTroopa && e.state === 'shell') {
+        if (!(e.kickGrace > 0)) {
+          e.kick(p.cx < e.cx ? 1 : -1);
+        }
+      } else if (isStomp && e.stompable) {
         this.stompEnemy(e);
       } else if (p.starTime > 0) {
         if (!(e instanceof Bowser)) this.killEnemy(e, 'star');
-      } else if (e.harmful) {
+      } else if (e.harmful && !(e.kickGrace > 0)) {
         p.hurt(this);
       }
     }
@@ -2692,6 +3703,8 @@ class World {
         if (e.dead || e.defeated) continue;
         if (!aabb(pr.x, pr.y, pr.w, pr.h, e.x, e.y, e.w, e.h)) continue;
         this.killEnemy(e, 'fire');
+        pr.remove = true;
+        spawnParticles(pr.cx, pr.cy, 6, [P.orange, P.yellow, P.white], 100, 0.3);
         break;
       }
     }
@@ -2890,44 +3903,83 @@ class World {
     for (const p of particles) p.draw(g);
   }
 }
-/* ===================== RENDERING =====================
-   Screen-space: background (parallax) + HUD + screens.
-   World-space (inside camera transform): tiles + entities.
-   Everything is drawn with Canvas shapes; no images.
-   ============================================================ */
+/* ===================== RENDERING (PHOTOREALISTIC PROCEDURAL 2.5D) =====================
+   Pre-baked 96x96 (3x Retina) procedural PBR-style tile textures + volumetric lighting,
+   atmospheric parallax, ambient occlusion drop-shadows, and dynamic lava/water/coins.
+   100% Canvas 2D, zero external assets, 60fps on iPhone.
+   ====================================================================================== */
 let animTime = 0;              // global seconds, advanced by the main loop
 let flashWhite = 0;             // full-screen white flash (star pickup, 1UP)
 
-/* ---------- cached static tile faces (per theme) ---------- */
+/* ---------- Deterministic micro-noise & high-res offscreen texture cache ---------- */
+const TEX_RES = 96; // 3x TILE (32px) for crisp Retina detail
 const _tileset = {};
+
+function _hash2(x, y) {
+  let n = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+  n = (n ^ (n >>> 13)) * 1274126177;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+}
+
 function staticTile(key, w, h, drawFn) {
   let c = _tileset[key];
   if (!c) {
     c = makeCanvas(w, h);
     const g = c.getContext('2d');
-    g.imageSmoothingEnabled = false;
+    g.imageSmoothingEnabled = true;
     drawFn(g, w, h);
     _tileset[key] = c;
   }
   return c;
 }
 
-/* ===================== BACKGROUND ===================== */
+function _addSurfaceGrain(g, w, h, seed, alphaLight = 0.08, alphaDark = 0.12, step = 2) {
+  for (let y = 0; y < h; y += step) {
+    for (let x = 0; x < w; x += step) {
+      const r = _hash2(x + seed * 31, y + seed * 17);
+      if (r > 0.68) {
+        g.fillStyle = `rgba(255,255,255,${((r - 0.68) * 3 * alphaLight).toFixed(3)})`;
+        g.fillRect(x, y, step, step);
+      } else if (r < 0.32) {
+        g.fillStyle = `rgba(0,0,0,${((0.32 - r) * 3 * alphaDark).toFixed(3)})`;
+        g.fillRect(x, y, step, step);
+      }
+    }
+  }
+}
+
+/* ===================== BACKGROUND (VOLUMETRIC & ATMOSPHERIC) ===================== */
 function drawBackground(g, level) {
   const theme = THEMES[level.theme] || THEMES.overworld;
   const camX = camera.x;
 
-  // sky / void gradient
+  // Natural multi-stop atmospheric sky / cavern / volcanic gradient
   const grad = g.createLinearGradient(0, 0, 0, VH);
-  grad.addColorStop(0, theme.skyTop);
-  grad.addColorStop(1, theme.skyBottom);
+  if (theme.deco === 'hills') {
+    grad.addColorStop(0, '#1e56c2');
+    grad.addColorStop(0.38, '#4e94eb');
+    grad.addColorStop(0.75, '#99d2fa');
+    grad.addColorStop(1, '#dcf3ff');
+  } else if (theme.deco === 'cave') {
+    grad.addColorStop(0, '#040712');
+    grad.addColorStop(0.5, '#0b1836');
+    grad.addColorStop(1, '#162c59');
+  } else {
+    grad.addColorStop(0, '#080102');
+    grad.addColorStop(0.45, '#240606');
+    grad.addColorStop(0.82, '#4c0f06');
+    grad.addColorStop(1, '#7a1c08');
+  }
   g.fillStyle = grad;
   g.fillRect(0, 0, VW, VH);
 
   if (theme.deco === 'hills') {
+    drawSunAndRays(g);
+    drawMountains(g, camX);
     drawClouds(g, camX);
     drawHills(g, camX, theme);
     drawBushes(g, camX, theme);
+    drawSunlitMotes(g, camX);
   } else if (theme.deco === 'cave') {
     drawCave(g, camX, theme);
   } else if (theme.deco === 'lava') {
@@ -2935,24 +3987,116 @@ function drawBackground(g, level) {
   }
 }
 
+function drawSunAndRays(g) {
+  const sx = VW * 0.80, sy = 76;
+  // Soft atmospheric sun bloom
+  const halo = g.createRadialGradient(sx, sy, 8, sx, sy, 165);
+  halo.addColorStop(0, 'rgba(255, 253, 232, 0.92)');
+  halo.addColorStop(0.18, 'rgba(255, 244, 196, 0.55)');
+  halo.addColorStop(0.45, 'rgba(255, 230, 160, 0.16)');
+  halo.addColorStop(1, 'rgba(255, 230, 160, 0)');
+  g.fillStyle = halo;
+  g.beginPath();
+  g.arc(sx, sy, 165, 0, Math.PI * 2);
+  g.fill();
+
+  // Volumetric angled god-rays drifting subtly
+  g.save();
+  for (let i = 0; i < 4; i++) {
+    const sway = Math.sin(animTime * 0.35 + i * 1.4) * 18;
+    const rx = sx - 120 - i * 135 + sway;
+    const rayGrad = g.createLinearGradient(sx, sy, rx - 140, VH);
+    rayGrad.addColorStop(0, 'rgba(255, 250, 220, 0.10)');
+    rayGrad.addColorStop(0.7, 'rgba(255, 250, 220, 0.03)');
+    rayGrad.addColorStop(1, 'rgba(255, 250, 220, 0)');
+    g.fillStyle = rayGrad;
+    g.beginPath();
+    g.moveTo(sx - 15 - i * 14, sy);
+    g.lineTo(sx + 25 - i * 14, sy);
+    g.lineTo(rx - 40, VH);
+    g.lineTo(rx - 150, VH);
+    g.closePath();
+    g.fill();
+  }
+  g.restore();
+}
+
+function drawMountains(g, camX) {
+  // Far hazy alpine peaks (0.07x scroll)
+  const stride1 = 460;
+  const off1 = -(camX * 0.07) % stride1;
+  const count1 = Math.ceil(VW / stride1) + 2;
+  for (let i = -1; i < count1; i++) {
+    const bx = off1 + i * stride1;
+    const mGrad = g.createLinearGradient(bx + 140, VH - 265, bx + 140, VH - 32);
+    mGrad.addColorStop(0, 'rgba(130, 168, 225, 0.58)');
+    mGrad.addColorStop(0.55, 'rgba(110, 156, 218, 0.42)');
+    mGrad.addColorStop(1, 'rgba(186, 222, 248, 0.25)');
+    g.fillStyle = mGrad;
+    g.beginPath();
+    g.moveTo(bx - 50, VH - 32);
+    g.lineTo(bx + 140, VH - 265);
+    g.lineTo(bx + 330, VH - 32);
+    g.closePath();
+    g.fill();
+    // Sunlit right face & snow peak
+    g.fillStyle = 'rgba(240, 248, 255, 0.48)';
+    g.beginPath();
+    g.moveTo(bx + 140, VH - 265);
+    g.lineTo(bx + 102, VH - 210);
+    g.lineTo(bx + 128, VH - 216);
+    g.lineTo(bx + 145, VH - 202);
+    g.lineTo(bx + 184, VH - 208);
+    g.closePath();
+    g.fill();
+  }
+
+  // Mid-distance forested blue-green ridges (0.14x scroll)
+  const stride2 = 380;
+  const off2 = -(camX * 0.14) % stride2;
+  const count2 = Math.ceil(VW / stride2) + 2;
+  for (let i = -1; i < count2; i++) {
+    const bx = off2 + i * stride2;
+    const rGrad = g.createLinearGradient(bx + 160, VH - 190, bx + 160, VH - 32);
+    rGrad.addColorStop(0, 'rgba(64, 128, 152, 0.55)');
+    rGrad.addColorStop(1, 'rgba(92, 162, 168, 0.28)');
+    g.fillStyle = rGrad;
+    g.beginPath();
+    g.moveTo(bx - 30, VH - 32);
+    g.quadraticCurveTo(bx + 150, VH - 215, bx + 350, VH - 32);
+    g.closePath();
+    g.fill();
+  }
+}
+
 function drawClouds(g, camX) {
-  const off = -(camX * 0.15) % 480;
+  const off = -(camX * 0.16) % 480;
   const count = Math.ceil(VW / 480) + 2;
-  g.fillStyle = P.white;
   for (let i = -1; i < count; i++) {
     const bx = off + i * 480 + 60;
-    const by = 60 + (Math.abs(i) % 2) * 40;
-    cloud(g, bx, by, 1);
-    cloud(g, bx + 220, by + 70, 0.7);
+    const by = 64 + (Math.abs(i) % 2) * 38;
+    cloud(g, bx, by, 1.08);
+    cloud(g, bx + 225, by + 68, 0.72);
   }
 }
 function cloud(g, x, y, s) {
-  g.beginPath();
-  g.ellipse(x, y, 26 * s, 16 * s, 0, 0, Math.PI * 2);
-  g.ellipse(x + 22 * s, y + 4 * s, 20 * s, 13 * s, 0, 0, Math.PI * 2);
-  g.ellipse(x - 22 * s, y + 4 * s, 20 * s, 13 * s, 0, 0, Math.PI * 2);
-  g.ellipse(x, y + 8 * s, 30 * s, 12 * s, 0, 0, Math.PI * 2);
-  g.fill();
+  // Soft volumetric cumulus puffs with sunlit top and cool blue-violet base shadow
+  const puffs = [
+    [-24 * s, 5 * s, 21 * s, 14 * s],
+    [24 * s, 5 * s, 21 * s, 14 * s],
+    [0, -2 * s, 28 * s, 18 * s],
+    [0, 8 * s, 36 * s, 12 * s]
+  ];
+  for (const [ox, oy, rx, ry] of puffs) {
+    const cg = g.createRadialGradient(x + ox - rx * 0.2, y + oy - ry * 0.45, ry * 0.15, x + ox, y + oy + ry * 0.2, rx * 1.15);
+    cg.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+    cg.addColorStop(0.65, 'rgba(235, 245, 255, 0.92)');
+    cg.addColorStop(1, 'rgba(168, 204, 242, 0.85)');
+    g.fillStyle = cg;
+    g.beginPath();
+    g.ellipse(x + ox, y + oy, rx, ry, 0, 0, Math.PI * 2);
+    g.fill();
+  }
 }
 
 function drawHills(g, camX, theme) {
@@ -2960,101 +4104,459 @@ function drawHills(g, camX, theme) {
   const count = Math.ceil(VW / 640) + 2;
   for (let i = -1; i < count; i++) {
     const bx = off + i * 640;
-    hill(g, bx + 120, VH - 32, 150, 90, P.green);
-    hill(g, bx + 120, VH - 32, 150, 90, P.olive, true);
-    hill(g, bx + 420, VH - 32, 110, 65, P.green);
+    hill(g, bx + 125, VH - 30, 185, 112, '#1ea836', true);
+    hill(g, bx + 435, VH - 30, 138, 78, '#28b83e', true);
   }
 }
 function hill(g, x, baseY, w, h, color, shadow) {
-  g.fillStyle = color;
+  const grad = g.createRadialGradient(x - w * 0.18, baseY - h * 0.65, h * 0.08, x, baseY - h * 0.1, w * 0.65);
+  grad.addColorStop(0, '#5ae060');
+  grad.addColorStop(0.45, color);
+  grad.addColorStop(1, '#0b661a');
+  g.fillStyle = grad;
   g.beginPath();
   g.moveTo(x - w / 2, baseY);
   g.quadraticCurveTo(x, baseY - h, x + w / 2, baseY);
+  g.closePath();
   g.fill();
   if (shadow) {
-    g.fillStyle = P.olive;
+    g.fillStyle = 'rgba(4, 42, 10, 0.24)';
     g.beginPath();
-    g.moveTo(x, baseY);
-    g.quadraticCurveTo(x + w * 0.1, baseY - h * 0.9, x + w / 2, baseY);
+    g.moveTo(x + w * 0.05, baseY);
+    g.quadraticCurveTo(x + w * 0.16, baseY - h * 0.82, x + w / 2, baseY);
+    g.closePath();
     g.fill();
   }
-  // highlight spots
-  g.fillStyle = 'rgba(255,255,255,0.12)';
+  // Soft atmospheric rim highlight on sunlit slope
+  g.strokeStyle = 'rgba(180, 255, 165, 0.28)';
+  g.lineWidth = 2;
   g.beginPath();
-  g.ellipse(x - w * 0.18, baseY - h * 0.45, w * 0.12, h * 0.18, -0.4, 0, Math.PI * 2);
-  g.fill();
+  g.moveTo(x - w / 2 + 2, baseY);
+  g.quadraticCurveTo(x - w * 0.04, baseY - h + 2, x + w * 0.12, baseY - h * 0.65);
+  g.stroke();
 }
 
 function drawBushes(g, camX, theme) {
   const off = -(camX * 0.55) % 520;
   const count = Math.ceil(VW / 520) + 2;
-  g.fillStyle = P.green;
   for (let i = -1; i < count; i++) {
     const bx = off + i * 520 + 260;
-    bush(g, bx, VH - 30, 1);
+    bush(g, bx, VH - 30, 1.08);
   }
 }
 function bush(g, x, baseY, s) {
-  g.beginPath();
-  g.ellipse(x, baseY, 34 * s, 20 * s, 0, Math.PI, 0);
-  g.ellipse(x - 26 * s, baseY, 22 * s, 15 * s, 0, Math.PI, 0);
-  g.ellipse(x + 26 * s, baseY, 22 * s, 15 * s, 0, Math.PI, 0);
-  g.fill();
+  const clusters = [
+    [-25 * s, -3 * s, 22 * s, 16 * s],
+    [25 * s, -3 * s, 22 * s, 16 * s],
+    [0, -7 * s, 32 * s, 22 * s]
+  ];
+  for (const [ox, oy, rx, ry] of clusters) {
+    const bg = g.createRadialGradient(x + ox - rx * 0.25, baseY + oy - ry * 0.45, 2, x + ox, baseY + oy, rx * 1.1);
+    bg.addColorStop(0, '#72f068');
+    bg.addColorStop(0.5, '#20b636');
+    bg.addColorStop(1, '#095c16');
+    g.fillStyle = bg;
+    g.beginPath();
+    g.ellipse(x + ox, baseY + oy, rx, ry, 0, Math.PI, 0);
+    g.fill();
+  }
+}
+
+function drawSunlitMotes(g, camX) {
+  g.save();
+  for (let i = 0; i < 14; i++) {
+    const mx = ((i * 173 - camX * 0.4 + Math.sin(animTime * 0.7 + i) * 24) % VW + VW) % VW;
+    const my = 90 + ((i * 89 + animTime * 8) % (VH - 180));
+    const a = 0.22 + 0.18 * Math.sin(animTime * 2 + i * 1.7);
+    g.fillStyle = `rgba(255, 252, 220, ${a.toFixed(3)})`;
+    g.beginPath();
+    g.arc(mx, my, 1.5 + (i % 2), 0, Math.PI * 2);
+    g.fill();
+  }
+  g.restore();
 }
 
 function drawCave(g, camX, theme) {
-  // distant stone walls
-  const off = -(camX * 0.25) % 128;
-  g.fillStyle = 'rgba(0,56,168,0.18)';
-  for (let x = off - 128; x < VW + 128; x += 128) {
-    for (let y = 0; y < VH; y += 64) {
-      g.fillRect(x + ((y / 64) % 2) * 32, y, 60, 30);
-    }
+  // Depth rock ribs
+  const off = -(camX * 0.22) % 160;
+  for (let x = off - 160; x < VW + 160; x += 160) {
+    const rg = g.createLinearGradient(x, 0, x + 90, 0);
+    rg.addColorStop(0, 'rgba(20, 44, 98, 0.28)');
+    rg.addColorStop(0.5, 'rgba(42, 82, 152, 0.12)');
+    rg.addColorStop(1, 'rgba(5, 10, 24, 0.28)');
+    g.fillStyle = rg;
+    g.fillRect(x, 0, 90, VH);
   }
-  // stalactites
-  g.fillStyle = P.slate;
-  for (let x = off - 128; x < VW + 128; x += 96) {
+  // Glowing cavern crystal clusters with soft radial light pools
+  const coff = -(camX * 0.35) % 260;
+  const cCount = Math.ceil(VW / 260) + 2;
+  for (let i = -1; i < cCount; i++) {
+    const cx = coff + i * 260 + 80;
+    const cy = 185 + (Math.abs(i) % 3) * 68;
+    const pulse = 0.65 + 0.35 * Math.sin(animTime * 2.2 + i * 1.9);
+    const isCyan = i % 2 === 0;
+    const glow = g.createRadialGradient(cx, cy, 2, cx, cy, 56);
+    glow.addColorStop(0, isCyan ? `rgba(110, 240, 255, ${(0.32 * pulse).toFixed(3)})` : `rgba(205, 120, 255, ${(0.32 * pulse).toFixed(3)})`);
+    glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    g.fillStyle = glow;
     g.beginPath();
-    g.moveTo(x, 0);
-    g.lineTo(x + 14, 46);
-    g.lineTo(x + 28, 0);
+    g.arc(cx, cy, 56, 0, Math.PI * 2);
+    g.fill();
+
+    // Faceted crystal prism
+    g.fillStyle = isCyan ? '#58e8ff' : '#c874ff';
+    g.beginPath();
+    g.moveTo(cx, cy - 18); g.lineTo(cx + 8, cy); g.lineTo(cx, cy + 14); g.lineTo(cx - 8, cy);
+    g.closePath();
+    g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.65)';
+    g.beginPath();
+    g.moveTo(cx, cy - 18); g.lineTo(cx - 1, cy + 14); g.lineTo(cx - 8, cy);
+    g.closePath();
+    g.fill();
+  }
+  // Sculpted stalactites
+  const soff = -(camX * 0.3) % 96;
+  for (let x = soff - 96; x < VW + 96; x += 96) {
+    const h = 42 + (Math.abs(Math.round(x)) % 3) * 16;
+    const sg = g.createLinearGradient(x, 0, x + 28, 0);
+    sg.addColorStop(0, '#4f6a9c');
+    sg.addColorStop(0.5, '#2b3e66');
+    sg.addColorStop(1, '#121c36');
+    g.fillStyle = sg;
+    g.beginPath();
+    g.moveTo(x, 0); g.lineTo(x + 14, h); g.lineTo(x + 28, 0);
+    g.closePath();
     g.fill();
   }
 }
 
 function drawFortressBg(g, camX, theme) {
-  // lava glow at the bottom
-  const glow = g.createLinearGradient(0, VH - 160, 0, VH);
-  glow.addColorStop(0, 'rgba(248,120,0,0)');
-  glow.addColorStop(1, 'rgba(216,40,0,0.55)');
+  // Intense molten under-glow rising from the magma below
+  const glow = g.createLinearGradient(0, VH - 230, 0, VH);
+  glow.addColorStop(0, 'rgba(248, 110, 0, 0)');
+  glow.addColorStop(0.5, 'rgba(218, 52, 0, 0.28)');
+  glow.addColorStop(1, 'rgba(255, 112, 18, 0.72)');
   g.fillStyle = glow;
-  g.fillRect(0, VH - 160, VW, 160);
+  g.fillRect(0, VH - 230, VW, 230);
 
-  // distant fortress silhouette
+  // Distant fortress silhouettes with warm flickering torchlight windows
   const off = -(camX * 0.25) % 240;
   const count = Math.ceil(VW / 240) + 2;
-  g.fillStyle = '#180000';
+  const flicker = 0.80 + 0.20 * Math.sin(animTime * 11);
   for (let i = -1; i < count; i++) {
     const bx = off + i * 240;
-    g.fillRect(bx, VH - 200, 120, 200);
-    // battlements
-    for (let t = 0; t < 4; t++) g.fillRect(bx + t * 32, VH - 216, 20, 20);
-    // tower
-    g.fillRect(bx + 150, VH - 260, 60, 260);
-    g.fillRect(bx + 140, VH - 280, 80, 24);
+    const fg = g.createLinearGradient(bx, VH - 280, bx, VH);
+    fg.addColorStop(0, '#140507');
+    fg.addColorStop(1, '#2d0a08');
+    g.fillStyle = fg;
+    g.fillRect(bx, VH - 205, 120, 205);
+    for (let t = 0; t < 4; t++) g.fillRect(bx + t * 32, VH - 222, 20, 22);
+    g.fillRect(bx + 150, VH - 268, 62, 268);
+    g.fillRect(bx + 140, VH - 288, 82, 24);
+
+    // Torchlight radial pools around windows
+    for (const [wx, wy] of [[bx + 56, VH - 152], [bx + 181, VH - 221]]) {
+      const tg = g.createRadialGradient(wx, wy, 2, wx, wy, 36);
+      tg.addColorStop(0, `rgba(255, 226, 115, ${(0.85 * flicker).toFixed(3)})`);
+      tg.addColorStop(0.35, `rgba(255, 130, 24, ${(0.45 * flicker).toFixed(3)})`);
+      tg.addColorStop(1, 'rgba(255, 80, 0, 0)');
+      g.fillStyle = tg;
+      g.beginPath();
+      g.arc(wx, wy, 36, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = `rgba(255, 240, 175, ${(0.9 * flicker).toFixed(3)})`;
+      g.fillRect(wx - 4, wy - 7, 8, 14);
+    }
   }
 
-  // rising embers
-  g.fillStyle = P.orange;
-  for (let i = 0; i < 14; i++) {
-    const t = animTime * 0.5 + i * 1.7;
-    const ex = (i * 137) % VW;
-    const ey = VH - ((t * 60) % (VH * 0.7));
-    const s = 2 + (i % 3);
-    g.globalAlpha = 0.5;
-    g.fillRect(ex, ey, s, s);
+  // Rising glowing volcanic embers
+  for (let i = 0; i < 20; i++) {
+    const t = animTime * 0.55 + i * 1.7;
+    const ex = ((i * 137) + Math.sin(t * 2 + i) * 20) % VW;
+    const ey = VH - ((t * 72) % (VH * 0.82));
+    const s = 1.6 + (i % 3) * 0.9;
+    const eg = g.createRadialGradient(ex, ey, 0.5, ex, ey, s * 3.5);
+    eg.addColorStop(0, 'rgba(255, 245, 160, 0.95)');
+    eg.addColorStop(0.4, 'rgba(255, 120, 10, 0.45)');
+    eg.addColorStop(1, 'rgba(255, 80, 0, 0)');
+    g.fillStyle = eg;
+    g.beginPath();
+    g.arc(ex, ey, s * 3.5, 0, Math.PI * 2);
+    g.fill();
   }
-  g.globalAlpha = 1;
+}
+
+/* ===================== PRE-BAKED 96x96 PROCEDURAL TILE TEXTURES ===================== */
+function _getGroundTex(isCave, isTop) {
+  const key = `pbr_g_${isCave ? 'c' : 'o'}_${isTop ? 't' : 's'}`;
+  return staticTile(key, TEX_RES, TEX_RES, (g, W, H) => {
+    // Rich soil / rock base gradient
+    const bg = g.createLinearGradient(0, 0, 0, H);
+    if (isCave) {
+      bg.addColorStop(0, '#4a628d');
+      bg.addColorStop(0.5, '#35496d');
+      bg.addColorStop(1, '#23324e');
+    } else {
+      bg.addColorStop(0, '#9c5224');
+      bg.addColorStop(0.5, '#7e3c16');
+      bg.addColorStop(1, '#5e290d');
+    }
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+
+    // Organic embedded stones / pebbles
+    for (let i = 0; i < 16; i++) {
+      const px = _hash2(i, isTop ? 11 : 23) * (W - 16) + 8;
+      const py = (isTop ? 28 : 8) + _hash2(i, isTop ? 37 : 49) * (H - (isTop ? 36 : 16));
+      const rx = 5 + _hash2(i, 61) * 9;
+      const ry = 4 + _hash2(i, 73) * 6;
+      const sg = g.createRadialGradient(px - rx * 0.25, py - ry * 0.3, 1, px, py, rx * 1.1);
+      if (isCave) {
+        sg.addColorStop(0, '#728cb8');
+        sg.addColorStop(1, '#24324c');
+      } else {
+        sg.addColorStop(0, '#ba7342');
+        sg.addColorStop(1, '#4c2109');
+      }
+      g.fillStyle = sg;
+      g.beginPath();
+      g.ellipse(px, py, rx, ry, _hash2(i, 89) * 1.2, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // Fine mineral & soil micro-grain
+    _addSurfaceGrain(g, W, H, isTop ? 3 : 7, 0.12, 0.18, 2);
+
+    // Subtle stone strata seams
+    g.strokeStyle = 'rgba(0,0,0,0.22)';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(0, H * 0.55); g.lineTo(W, H * 0.55);
+    g.moveTo(W * 0.5, isTop ? 26 : 0); g.lineTo(W * 0.5, H * 0.55);
+    g.moveTo(W * 0.25, H * 0.55); g.lineTo(W * 0.25, H);
+    g.moveTo(W * 0.75, H * 0.55); g.lineTo(W * 0.75, H);
+    g.stroke();
+
+    // Lush photorealistic grass turf cap on overworld surface tiles
+    if (!isCave && isTop) {
+      // Soft ambient occlusion shadow cast by overhanging turf
+      const ao = g.createLinearGradient(0, 22, 0, 38);
+      ao.addColorStop(0, 'rgba(0,0,0,0.52)');
+      ao.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = ao;
+      g.fillRect(0, 22, W, 16);
+
+      // Rich turf base
+      const tg = g.createLinearGradient(0, 0, 0, 26);
+      tg.addColorStop(0, '#8bf25e');
+      tg.addColorStop(0.28, '#38c840');
+      tg.addColorStop(0.75, '#199426');
+      tg.addColorStop(1, '#0d5e16');
+      g.fillStyle = tg;
+      g.fillRect(0, 0, W, 24);
+
+      // Individual organic overhanging grass blades
+      for (let i = 0; i < 24; i++) {
+        const gx = i * (W / 24) + (_hash2(i, 101) - 0.5) * 3;
+        const gh = 6 + _hash2(i, 107) * 10;
+        const gw = 4 + _hash2(i, 113) * 3.5;
+        g.fillStyle = i % 3 === 0 ? '#32c03c' : (i % 3 === 1 ? '#1a9628' : '#0f721c');
+        g.beginPath();
+        g.moveTo(gx - gw * 0.5, 20);
+        g.lineTo(gx + gw * 0.5, 20);
+        g.lineTo(gx + (_hash2(i, 127) - 0.5) * 3, 20 + gh);
+        g.closePath();
+        g.fill();
+      }
+      // Sunlit top grass highlight tufts
+      g.fillStyle = 'rgba(215, 255, 175, 0.55)';
+      for (let i = 0; i < 16; i++) {
+        g.fillRect(i * 6 + 1, 1, 3, 3 + (_hash2(i, 131) * 3));
+      }
+    } else if (isCave && isTop) {
+      // Damp specular rock rim
+      const cg = g.createLinearGradient(0, 0, 0, 12);
+      cg.addColorStop(0, 'rgba(180, 215, 255, 0.55)');
+      cg.addColorStop(1, 'rgba(180, 215, 255, 0)');
+      g.fillStyle = cg;
+      g.fillRect(0, 0, W, 12);
+    }
+  });
+}
+
+function _getBrickTex(isStone) {
+  return staticTile(`pbr_brk_${isStone ? 's' : 'c'}`, TEX_RES, TEX_RES, (g, W, H) => {
+    // Deep recessed mortar bed
+    g.fillStyle = isStone ? '#1c222e' : '#3a1608';
+    g.fillRect(0, 0, W, H);
+
+    const rows = [
+      [[3, 42], [51, 42]],
+      [[3, 18], [27, 42], [75, 18]],
+      [[3, 42], [51, 42]],
+      [[3, 18], [27, 42], [75, 18]]
+    ];
+    for (let r = 0; r < 4; r++) {
+      const by = r * 24 + 3;
+      for (let k = 0; k < rows[r].length; k++) {
+        const [bx, bw] = rows[r][k];
+        const tone = (_hash2(r * 7 + k, 19) - 0.5) * 18;
+        const bg = g.createLinearGradient(bx, by, bx, by + 18);
+        if (isStone) {
+          bg.addColorStop(0, `rgb(${132 + tone},${145 + tone},${166 + tone})`);
+          bg.addColorStop(1, `rgb(${78 + tone},${88 + tone},${104 + tone})`);
+        } else {
+          bg.addColorStop(0, `rgb(${216 + tone},${102 + tone * 0.6},${46 + tone * 0.4})`);
+          bg.addColorStop(1, `rgb(${156 + tone},${58 + tone * 0.6},${20 + tone * 0.4})`);
+        }
+        g.fillStyle = bg;
+        g.fillRect(bx, by, bw, 18);
+        // Sunlit chamfer highlight & lower bevel shadow
+        g.fillStyle = 'rgba(255,255,255,0.24)';
+        g.fillRect(bx, by, bw, 3);
+        g.fillRect(bx, by, 3, 18);
+        g.fillStyle = 'rgba(0,0,0,0.28)';
+        g.fillRect(bx, by + 15, bw, 3);
+        g.fillRect(bx + bw - 3, by, 3, 18);
+      }
+    }
+    _addSurfaceGrain(g, W, H, isStone ? 41 : 43, 0.11, 0.16, 2);
+  });
+}
+
+function _getFortTex() {
+  return staticTile('pbr_fort', TEX_RES, TEX_RES, (g, W, H) => {
+    g.fillStyle = '#181a22';
+    g.fillRect(0, 0, W, H);
+    const blocks = [
+      [3, 3, 42, 27], [51, 3, 42, 27],
+      [3, 36, 24, 27], [33, 36, 42, 27], [81, 36, 12, 27],
+      [3, 69, 42, 24], [51, 69, 42, 24]
+    ];
+    for (let i = 0; i < blocks.length; i++) {
+      const [bx, by, bw, bh] = blocks[i];
+      const v = (_hash2(i, 53) - 0.5) * 16;
+      const fg = g.createLinearGradient(bx, by, bx, by + bh);
+      fg.addColorStop(0, `rgb(${112 + v},${118 + v},${132 + v})`);
+      fg.addColorStop(1, `rgb(${64 + v},${68 + v},${80 + v})`);
+      g.fillStyle = fg;
+      g.fillRect(bx, by, bw, bh);
+      g.fillStyle = 'rgba(255,255,255,0.18)';
+      g.fillRect(bx, by, bw, 3);
+      g.fillRect(bx, by, 3, bh);
+      g.fillStyle = 'rgba(0,0,0,0.32)';
+      g.fillRect(bx, by + bh - 3, bw, 3);
+    }
+    _addSurfaceGrain(g, W, H, 59, 0.10, 0.18, 2);
+  });
+}
+
+function _getQBTex() {
+  return staticTile('pbr_qb', TEX_RES, TEX_RES, (g, W, H) => {
+    // Dark bronze metallic frame
+    g.fillStyle = '#3b1c00';
+    g.fillRect(0, 0, W, H);
+    // Rich brushed-gold metallic gradient
+    const mg = g.createLinearGradient(0, 4, W, H - 4);
+    mg.addColorStop(0, '#fff08a');
+    mg.addColorStop(0.28, '#ffca28');
+    mg.addColorStop(0.65, '#e8960c');
+    mg.addColorStop(1, '#a85200');
+    g.fillStyle = mg;
+    g.fillRect(5, 5, W - 10, H - 10);
+    // Horizontal brushed-metal micro-sheen
+    for (let y = 6; y < H - 6; y += 3) {
+      g.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(120,50,0,0.06)';
+      g.fillRect(6, y, W - 12, 1.5);
+    }
+    // Chamfered 3D inner bezel
+    g.fillStyle = 'rgba(255,252,215,0.75)';
+    g.fillRect(5, 5, W - 10, 4);
+    g.fillRect(5, 5, 4, H - 10);
+    g.fillStyle = 'rgba(92,36,0,0.55)';
+    g.fillRect(5, H - 9, W - 10, 4);
+    g.fillRect(W - 9, 5, 4, H - 10);
+    // 4 spherical metallic rivets
+    for (const [rx, ry] of [[15, 15], [W - 15, 15], [15, H - 15], [W - 15, H - 15]]) {
+      const rg = g.createRadialGradient(rx - 1.5, ry - 1.5, 0.5, rx, ry, 5);
+      rg.addColorStop(0, '#fff7c4');
+      rg.addColorStop(0.5, '#b86408');
+      rg.addColorStop(1, '#4a2000');
+      g.fillStyle = rg;
+      g.beginPath(); g.arc(rx, ry, 4.5, 0, Math.PI * 2); g.fill();
+    }
+    // Embossed 3D '?' glyph
+    g.font = 'bold 62px Georgia, serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(72, 26, 0, 0.72)';
+    g.fillText('?', W / 2 + 3, H / 2 + 5);
+    g.fillStyle = '#fffef0';
+    g.fillText('?', W / 2, H / 2 + 2);
+  });
+}
+
+function _getUsedTex() {
+  return staticTile('pbr_used', TEX_RES, TEX_RES, (g, W, H) => {
+    g.fillStyle = '#261408';
+    g.fillRect(0, 0, W, H);
+    const ug = g.createLinearGradient(0, 5, W, H - 5);
+    ug.addColorStop(0, '#966b43');
+    ug.addColorStop(0.5, '#744e2d');
+    ug.addColorStop(1, '#4c3018');
+    g.fillStyle = ug;
+    g.fillRect(5, 5, W - 10, H - 10);
+    _addSurfaceGrain(g, W, H, 71, 0.08, 0.14, 2);
+    g.fillStyle = 'rgba(255,220,180,0.22)';
+    g.fillRect(5, 5, W - 10, 4);
+    g.fillRect(5, 5, 4, H - 10);
+    g.fillStyle = 'rgba(0,0,0,0.38)';
+    g.fillRect(5, H - 9, W - 10, 4);
+    g.fillRect(W - 9, 5, 4, H - 10);
+    for (const [rx, ry] of [[15, 15], [W - 15, 15], [15, H - 15], [W - 15, H - 15]]) {
+      g.fillStyle = '#361e0c';
+      g.beginPath(); g.arc(rx, ry, 4, 0, Math.PI * 2); g.fill();
+    }
+  });
+}
+
+function _getPipeTex(part) {
+  return staticTile(`pbr_pipe_${part}`, TEX_RES, TEX_RES, (g, W, H) => {
+    const isRim = (part === 'tl' || part === 'tr');
+    const isLeft = (part === 'tl' || part === 'l');
+    const x0 = isLeft ? 0 : -W;
+    const x1 = isLeft ? W * 2 : W;
+    const pg = g.createLinearGradient(x0, 0, x1, 0);
+    pg.addColorStop(0.00, '#04300a');
+    pg.addColorStop(0.12, '#107e1e');
+    pg.addColorStop(0.24, '#3ae04c');
+    pg.addColorStop(0.31, '#c8ffc0'); // crisp metallic specular highlight
+    pg.addColorStop(0.39, '#2ec840');
+    pg.addColorStop(0.65, '#108820');
+    pg.addColorStop(0.88, '#085212');
+    pg.addColorStop(0.95, '#187c24'); // subtle bounced rim light
+    pg.addColorStop(1.00, '#042a08');
+    g.fillStyle = pg;
+    g.fillRect(0, 0, W, H);
+    if (isRim) {
+      g.fillStyle = 'rgba(220, 255, 210, 0.45)';
+      g.fillRect(0, 6, W, 6);
+      g.fillStyle = 'rgba(0, 24, 4, 0.72)';
+      g.fillRect(0, 0, W, 6);
+      g.fillRect(0, H - 7, W, 7);
+    } else {
+      // Subtle vertical cast shadow under the rim lip
+      const sh = g.createLinearGradient(0, 0, 0, 14);
+      sh.addColorStop(0, 'rgba(0,0,0,0.35)');
+      sh.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = sh;
+      g.fillRect(0, 0, W, 14);
+    }
+    g.fillStyle = 'rgba(0, 24, 4, 0.75)';
+    if (isLeft) g.fillRect(0, 0, 5, H);
+    else g.fillRect(W - 5, 0, 5, H);
+  });
 }
 
 /* ===================== TILES ===================== */
@@ -3063,13 +4565,27 @@ function drawTiles(g, lv, camera) {
   const c1 = Math.min(lv.w - 1, Math.floor((camera.x + VW) / TILE) + 1);
   const themeName = lv.theme;
 
+  // Pass 1: Soft ambient drop-shadows cast below floating solid platforms
+  g.fillStyle = 'rgba(0, 0, 0, 0.16)';
+  for (let r = 0; r < lv.h - 1; r++) {
+    for (let c = c0; c <= c1; c++) {
+      const ch = getTile(lv.tiles, c, r);
+      if (ch === T.BRICK || ch === T.QB || ch === T.USED || ch === T.FORT) {
+        if (!SOLID_TILES.has(getTile(lv.tiles, c, r + 1))) {
+          g.fillRect(c * TILE + 3, (r + 1) * TILE, TILE, 5);
+        }
+      }
+    }
+  }
+
+  // Pass 2: Crisp 3x pre-baked tiles & animated elements
   for (let r = 0; r < lv.h; r++) {
     for (let c = c0; c <= c1; c++) {
       const ch = getTile(lv.tiles, c, r);
       if (ch === T.EMPTY) continue;
-      // flag pole: a tile is the "top" when the tile above is not a flag
       let isTop = false;
       if (ch === T.FLAG) isTop = getTile(lv.tiles, c, r - 1) !== T.FLAG;
+      else if (ch === T.GROUND) isTop = !SOLID_TILES.has(getTile(lv.tiles, c, r - 1));
       drawTileAt(g, ch, c * TILE, r * TILE, themeName, isTop);
     }
   }
@@ -3078,7 +4594,7 @@ function drawTiles(g, lv, camera) {
 function drawTileAt(g, ch, x, y, themeName, isTop) {
   const theme = THEMES[themeName] || THEMES.overworld;
   switch (ch) {
-    case T.GROUND: drawGround(g, x, y, theme); break;
+    case T.GROUND: drawGround(g, x, y, theme, isTop); break;
     case T.BRICK:  drawBrick(g, x, y, theme); break;
     case T.QB:     drawQuestion(g, x, y); break;
     case T.USED:   drawUsed(g, x, y); break;
@@ -3095,272 +4611,173 @@ function drawTileAt(g, ch, x, y, themeName, isTop) {
   }
 }
 
-/* --- individual tile art (32x32) --- */
-function drawGround(g, x, y, theme) {
-  const base = theme.ground === P.slate ? P.slate : '#c84c0c';
-  const dark = theme.groundDark === P.slate ? '#383838' : '#883000';
-  g.fillStyle = base;
-  g.fillRect(x, y, TILE, TILE);
-  // bevel
-  g.fillStyle = 'rgba(255,255,255,0.22)';
-  g.fillRect(x, y, TILE, 3);
-  g.fillRect(x, y, 3, TILE);
-  g.fillStyle = 'rgba(0,0,0,0.28)';
-  g.fillRect(x, y + TILE - 3, TILE, 3);
-  g.fillRect(x + TILE - 3, y, 3, TILE);
-  // brick seams
-  g.strokeStyle = dark;
-  g.lineWidth = 2;
-  g.beginPath();
-  g.moveTo(x, y + TILE / 2); g.lineTo(x + TILE, y + TILE / 2);
-  g.moveTo(x + TILE / 2, y); g.lineTo(x + TILE / 2, y + TILE / 2);
-  g.moveTo(x + TILE / 4, y + TILE / 2); g.lineTo(x + TILE / 4, y + TILE);
-  g.moveTo(x + (TILE * 3) / 4, y + TILE / 2); g.lineTo(x + (TILE * 3) / 4, y + TILE);
-  g.stroke();
+function drawGround(g, x, y, theme, isTop) {
+  const isCave = theme.ground === P.slate;
+  g.drawImage(_getGroundTex(isCave, isTop), x, y, TILE, TILE);
 }
 
 function drawBrick(g, x, y, theme) {
-  const base = theme.brick === P.slate ? '#888888' : '#c84c0c';
-  const mortar = theme.brickDark === '#282828' ? '#282828' : '#883000';
-  g.fillStyle = base;
-  g.fillRect(x, y, TILE, TILE);
-  // highlight
-  g.fillStyle = 'rgba(255,255,255,0.18)';
-  g.fillRect(x, y, TILE, 2);
-  // mortar lines
-  g.strokeStyle = mortar;
-  g.lineWidth = 2;
-  g.beginPath();
-  g.moveTo(x, y + 8); g.lineTo(x + TILE, y + 8);
-  g.moveTo(x, y + 16); g.lineTo(x + TILE, y + 16);
-  g.moveTo(x, y + 24); g.lineTo(x + TILE, y + 24);
-  g.moveTo(x + 16, y); g.lineTo(x + 16, y + 8);
-  g.moveTo(x + 8, y + 8); g.lineTo(x + 8, y + 16);
-  g.moveTo(x + 24, y + 8); g.lineTo(x + 24, y + 16);
-  g.moveTo(x + 16, y + 16); g.lineTo(x + 16, y + 24);
-  g.moveTo(x + 8, y + 24); g.lineTo(x + 8, y + 32);
-  g.moveTo(x + 24, y + 24); g.lineTo(x + 24, y + 32);
-  g.stroke();
-  g.fillStyle = 'rgba(0,0,0,0.25)';
-  g.fillRect(x, y + TILE - 2, TILE, 2);
+  const isStone = theme.brick === P.slate;
+  g.drawImage(_getBrickTex(isStone), x, y, TILE, TILE);
 }
 
 function drawQuestion(g, x, y) {
-  const pulse = 0.5 + 0.5 * Math.sin(animTime * 4);
-  // body
-  const grad = g.createLinearGradient(x, y, x, y + TILE);
-  grad.addColorStop(0, P.yellow);
-  grad.addColorStop(1, P.orange);
-  g.fillStyle = grad;
-  g.fillRect(x, y, TILE, TILE);
-  // border
-  g.strokeStyle = P.gold;
-  g.lineWidth = 2;
-  g.strokeRect(x + 1, y + 1, TILE - 2, TILE - 2);
-  // rivets
-  g.fillStyle = P.gold;
-  const rv = [[4, 4], [TILE - 8, 4], [4, TILE - 8], [TILE - 8, TILE - 8]];
-  for (const [rx, ry] of rv) g.fillRect(x + rx, y + ry, 4, 4);
-  // ? mark
-  g.fillStyle = P.white;
-  g.font = 'bold 20px monospace';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText('?', x + TILE / 2, y + TILE / 2 + 1);
-  // pulse glow
-  g.globalAlpha = 0.25 * pulse;
-  g.fillStyle = P.white;
-  g.fillRect(x, y, TILE, TILE);
-  g.globalAlpha = 1;
+  g.drawImage(_getQBTex(), x, y, TILE, TILE);
+  // Dynamic metallic light sweep shimmer
+  const sweep = (animTime * 0.9 + x * 0.01) % 2.4;
+  if (sweep < 0.6) {
+    const p = sweep / 0.6;
+    g.save();
+    g.globalAlpha = 0.34 * Math.sin(p * Math.PI);
+    g.fillStyle = '#fffbe0';
+    g.fillRect(x + 2 + p * (TILE - 10), y + 2, 6, TILE - 4);
+    g.restore();
+  }
 }
 
 function drawUsed(g, x, y) {
-  g.fillStyle = '#885828';
-  g.fillRect(x, y, TILE, TILE);
-  g.fillStyle = 'rgba(255,255,255,0.15)';
-  g.fillRect(x, y, TILE, 3);
-  g.fillStyle = 'rgba(0,0,0,0.3)';
-  g.fillRect(x, y + TILE - 3, TILE, 3);
-  g.strokeStyle = '#583010';
-  g.lineWidth = 2;
-  g.strokeRect(x + 2, y + 2, TILE - 4, TILE - 4);
+  g.drawImage(_getUsedTex(), x, y, TILE, TILE);
+}
+
+function drawFort(g, x, y, theme) {
+  g.drawImage(_getFortTex(), x, y, TILE, TILE);
+}
+
+function drawPipe(g, x, y, theme, part) {
+  const tex = _getPipeTex(part);
+  if (part === 'tl') g.drawImage(tex, x - 2, y, TILE + 2, TILE);
+  else if (part === 'tr') g.drawImage(tex, x, y, TILE + 2, TILE);
+  else g.drawImage(tex, x, y, TILE, TILE);
 }
 
 function drawCoinTile(g, x, y) {
-  const spin = Math.abs(Math.sin(animTime * 5 + x * 0.05));
-  const w = 4 + spin * 12;
-  const cx = x + TILE / 2, cy = y + TILE / 2;
-  // glow
-  g.globalAlpha = 0.25;
-  g.fillStyle = P.yellow;
-  g.beginPath();
-  g.ellipse(cx, cy, w + 4, 13, 0, 0, Math.PI * 2);
-  g.fill();
-  g.globalAlpha = 1;
-  // coin
-  g.fillStyle = P.yellow;
-  g.beginPath();
-  g.ellipse(cx, cy, w, 12, 0, 0, Math.PI * 2);
-  g.fill();
-  // rim
-  g.strokeStyle = P.gold;
-  g.lineWidth = 2;
-  g.beginPath();
-  g.ellipse(cx, cy, w, 12, 0, 0, Math.PI * 2);
+  const spin = Math.abs(Math.sin(animTime * 4.8 + x * 0.05));
+  const w = 3.2 + spin * 10.8;
+  const cx = x + TILE / 2, cy = y + TILE / 2 + Math.sin(animTime * 3 + x * 0.1) * 1.8;
+  // Soft warm metallic glow
+  const glow = g.createRadialGradient(cx, cy, 2, cx, cy, 16);
+  glow.addColorStop(0, 'rgba(255, 232, 95, 0.38)');
+  glow.addColorStop(1, 'rgba(255, 200, 30, 0)');
+  g.fillStyle = glow;
+  g.beginPath(); g.arc(cx, cy, 16, 0, Math.PI * 2); g.fill();
+  // 3D metallic coin disc
+  const grad = g.createLinearGradient(cx - w, cy - 12, cx + w, cy + 12);
+  grad.addColorStop(0, '#fff9b0');
+  grad.addColorStop(0.35, '#ffcf24');
+  grad.addColorStop(0.75, '#d67e00');
+  grad.addColorStop(1, '#8c4400');
+  g.fillStyle = grad;
+  g.beginPath(); g.ellipse(cx, cy, w, 12, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#6c3400';
+  g.lineWidth = 1.6;
   g.stroke();
-  // shine
-  if (spin > 0.3) {
-    g.fillStyle = P.white;
-    g.fillRect(cx - w * 0.3, cy - 6, 2, 12);
+  if (spin > 0.35) {
+    g.fillStyle = 'rgba(140, 62, 0, 0.55)';
+    g.fillRect(cx - Math.max(1, w * 0.16), cy - 6, Math.max(2, w * 0.32), 12);
+    g.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    g.fillRect(cx - w * 0.44, cy - 7, 2, 8);
   }
 }
 
 function drawLava(g, x, y) {
   const t = animTime;
-  // base
   const grad = g.createLinearGradient(x, y, x, y + TILE);
-  grad.addColorStop(0, P.orange);
-  grad.addColorStop(1, P.red);
+  grad.addColorStop(0, '#ff9d10');
+  grad.addColorStop(0.4, '#e62e00');
+  grad.addColorStop(1, '#7a0800');
   g.fillStyle = grad;
   g.fillRect(x, y, TILE, TILE);
-  // wave surface
-  g.fillStyle = P.yellow;
+  // Upward molten heat glow
+  const hg = g.createLinearGradient(x, y - 12, x, y + 6);
+  hg.addColorStop(0, 'rgba(255, 120, 0, 0)');
+  hg.addColorStop(1, 'rgba(255, 190, 40, 0.36)');
+  g.fillStyle = hg;
+  g.fillRect(x, y - 12, TILE, 18);
+  // Incandescent undulating surface crest
+  g.fillStyle = '#fff06a';
   g.beginPath();
-  g.moveTo(x, y + 6);
+  g.moveTo(x, y + 8);
   for (let i = 0; i <= TILE; i += 4) {
-    g.lineTo(x + i, y + 4 + Math.sin(t * 3 + (x + i) * 0.2) * 3);
+    g.lineTo(x + i, y + 3.5 + Math.sin(t * 3.5 + (x + i) * 0.18) * 2.8);
   }
   g.lineTo(x + TILE, y + 10);
   g.lineTo(x, y + 10);
+  g.closePath();
   g.fill();
-  // bubbles
-  g.fillStyle = P.gold;
-  const bx = x + 8 + ((Math.sin(t * 2 + x) + 1) / 2) * 16;
-  g.beginPath();
-  g.arc(bx, y + 20 + Math.sin(t * 3 + x) * 4, 3, 0, Math.PI * 2);
-  g.fill();
-}
-
-function drawFort(g, x, y, theme) {
-  g.fillStyle = '#585858';
-  g.fillRect(x, y, TILE, TILE);
-  g.fillStyle = 'rgba(255,255,255,0.14)';
-  g.fillRect(x, y, TILE, 2);
-  g.strokeStyle = '#383838';
-  g.lineWidth = 2;
-  g.beginPath();
-  g.moveTo(x, y + 10); g.lineTo(x + TILE, y + 10);
-  g.moveTo(x, y + 21); g.lineTo(x + TILE, y + 21);
-  g.moveTo(x + 10, y); g.lineTo(x + 10, y + 10);
-  g.moveTo(x + 21, y + 10); g.lineTo(x + 21, y + 21);
-  g.moveTo(x + 10, y + 21); g.lineTo(x + 10, y + 32);
-  g.moveTo(x + 21, y + 21); g.lineTo(x + 21, y + 32);
-  g.stroke();
-  g.fillStyle = 'rgba(0,0,0,0.25)';
-  g.fillRect(x, y + TILE - 2, TILE, 2);
-}
-
-function drawPipe(g, x, y, theme, part) {
-  const light = '#00c800', mid = P.green, dark = P.olive;
-  if (part === 'tl' || part === 'tr') {
-    // rim (wider, overhangs)
-    g.fillStyle = mid;
-    if (part === 'tl') {
-      g.fillRect(x - 2, y, TILE + 2, TILE);
-      g.fillStyle = light;
-      g.fillRect(x - 2, y, 6, TILE);
-      g.fillStyle = dark;
-      g.fillRect(x + TILE - 6, y, 6, TILE);
-    } else {
-      g.fillRect(x, y, TILE + 2, TILE);
-      g.fillStyle = light;
-      g.fillRect(x, y, 6, TILE);
-      g.fillStyle = dark;
-      g.fillRect(x + TILE - 4, y, 6, TILE);
-    }
-    // rim top/bottom edges
-    g.fillStyle = dark;
-    g.fillRect(x - 2, y, TILE + 4, 3);
-    g.fillRect(x - 2, y + TILE - 3, TILE + 4, 3);
-  } else {
-    // body
-    if (part === 'l') {
-      g.fillStyle = mid;
-      g.fillRect(x, y, TILE, TILE);
-      g.fillStyle = light;
-      g.fillRect(x + 2, y, 6, TILE);
-      g.fillStyle = dark;
-      g.fillRect(x + TILE - 8, y, 8, TILE);
-    } else {
-      g.fillStyle = mid;
-      g.fillRect(x, y, TILE, TILE);
-      g.fillStyle = light;
-      g.fillRect(x, y, 4, TILE);
-      g.fillStyle = dark;
-      g.fillRect(x + TILE - 8, y, 8, TILE);
-    }
-  }
+  // White-hot magma bubble
+  const bx = x + 8 + ((Math.sin(t * 2.2 + x) + 1) / 2) * 16;
+  const by = y + 20 + Math.sin(t * 3 + x) * 4;
+  const bg = g.createRadialGradient(bx, by, 0.5, bx, by, 4);
+  bg.addColorStop(0, '#fffce0');
+  bg.addColorStop(1, '#ff7a00');
+  g.fillStyle = bg;
+  g.beginPath(); g.arc(bx, by, 3.2, 0, Math.PI * 2); g.fill();
 }
 
 function drawFlag(g, x, y, isTop) {
   const cx = x + TILE / 2;
-  // pole segment
-  g.fillStyle = P.gray;
-  g.fillRect(cx - 2, y, 4, TILE);
-  g.fillStyle = P.white;
-  g.fillRect(cx - 2, y, 2, TILE);
+  const pg = g.createLinearGradient(cx - 3, y, cx + 3, y);
+  pg.addColorStop(0, '#465060');
+  pg.addColorStop(0.35, '#ffffff');
+  pg.addColorStop(0.75, '#9ea8b8');
+  pg.addColorStop(1, '#323a46');
+  g.fillStyle = pg;
+  g.fillRect(cx - 3, y, 6, TILE);
   if (isTop) {
-    // ball on top
-    g.fillStyle = P.gold;
+    const fg = g.createRadialGradient(cx - 2.5, y - 0.5, 1, cx, y + 2, 8);
+    fg.addColorStop(0, '#fffcd0');
+    fg.addColorStop(0.45, '#fac000');
+    fg.addColorStop(1, '#783c00');
+    g.fillStyle = fg;
+    g.beginPath(); g.arc(cx, y + 2, 7.5, 0, Math.PI * 2); g.fill();
+    // Smooth shaded waving pennant
+    const wave = Math.sin(animTime * 4) * 2.6;
+    const cg = g.createLinearGradient(cx - 28, y + 2, cx - 3, y + 22);
+    cg.addColorStop(0, '#ff4830');
+    cg.addColorStop(0.5, '#d81e0a');
+    cg.addColorStop(1, '#7c0c00');
+    g.fillStyle = cg;
     g.beginPath();
-    g.arc(cx, y + 2, 6, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = P.yellow;
-    g.beginPath();
-    g.arc(cx - 2, y, 2.5, 0, Math.PI * 2);
-    g.fill();
-    // flag cloth hanging to the left of the pole top
-    const wave = Math.sin(animTime * 3) * 2;
-    g.fillStyle = P.red;
-    g.beginPath();
-    g.moveTo(cx - 2, y + 2);
-    g.lineTo(cx - 24, y + 8 + wave);
-    g.lineTo(cx - 2, y + 18);
+    g.moveTo(cx - 3, y + 2);
+    g.quadraticCurveTo(cx - 15, y + 6 + wave * 0.5, cx - 28, y + 10 + wave);
+    g.quadraticCurveTo(cx - 15, y + 16 + wave * 0.5, cx - 3, y + 22);
     g.closePath();
     g.fill();
-    g.fillStyle = P.white;
-    g.beginPath();
-    g.arc(cx - 12, y + 9, 3.5, 0, Math.PI * 2);
-    g.fill();
+    g.fillStyle = '#fff068';
+    g.beginPath(); g.arc(cx - 13, y + 11 + wave * 0.45, 3.2, 0, Math.PI * 2); g.fill();
   }
 }
 
 function drawWater(g, x, y) {
-  g.fillStyle = 'rgba(0,56,168,0.5)';
+  const wg = g.createLinearGradient(x, y, x, y + TILE);
+  wg.addColorStop(0, 'rgba(38, 148, 255, 0.58)');
+  wg.addColorStop(1, 'rgba(0, 48, 148, 0.72)');
+  g.fillStyle = wg;
   g.fillRect(x, y, TILE, TILE);
-  g.strokeStyle = 'rgba(255,255,255,0.3)';
+  g.strokeStyle = 'rgba(215, 245, 255, 0.55)';
   g.lineWidth = 2;
   g.beginPath();
   for (let i = 0; i <= TILE; i += 4) {
-    const wy = y + 8 + Math.sin(animTime * 2 + (x + i) * 0.3) * 2;
+    const wy = y + 7 + Math.sin(animTime * 2.4 + (x + i) * 0.25) * 2;
     if (i === 0) g.moveTo(x + i, wy); else g.lineTo(x + i, wy);
   }
   g.stroke();
 }
 
 function drawDoor(g, x, y) {
-  g.fillStyle = P.gold;
+  const dg = g.createLinearGradient(x + 2, y, x + TILE - 2, y);
+  dg.addColorStop(0, '#a6621c');
+  dg.addColorStop(0.5, '#7c420e');
+  dg.addColorStop(1, '#482204');
+  g.fillStyle = dg;
   g.fillRect(x + 2, y, TILE - 4, TILE);
-  g.fillStyle = P.black;
+  g.fillStyle = '#0c0604';
   g.fillRect(x + 6, y + 6, TILE - 12, TILE - 6);
-  g.fillStyle = P.yellow;
-  g.fillRect(x + TILE - 12, y + TILE / 2, 4, 4);
+  g.fillStyle = '#ffe050';
+  g.beginPath(); g.arc(x + TILE - 10, y + TILE / 2 + 2, 2.5, 0, Math.PI * 2); g.fill();
 }
 
-/* ---------- White hit-flash (offscreen tint) ----------
-   Draws an entity as a pure-white silhouette while its flash timer
-   runs, blinking rapidly. Used for the player on damage and Bowser
-   on being hit. */
+/* ---------- White hit-flash (offscreen tint) ---------- */
 const _flashCv = makeCanvas(160, 160);
 const _flashCtx = _flashCv.getContext('2d');
 
@@ -3371,7 +4788,6 @@ function drawEntityFlashed(g, e) {
 
   if (!flashing) { e.draw(g); return; }
 
-  // rapid white/normal blink while the flash runs
   const t = e.flash > 0 ? e.flash : e.hurtTimer;
   if (Math.floor(t * 30) % 2 !== 0) { e.draw(g); return; }
 
@@ -3389,7 +4805,8 @@ function drawEntityFlashed(g, e) {
   fg.fillRect(0, 0, w, h);
   fg.globalCompositeOperation = 'source-over';
   g.drawImage(_flashCv, 0, 0, w, h, e.x - pad, e.y - pad, w, h);
-}/* ===================== UI / HUD / SCREENS ===================== */
+}
+/* ===================== UI / HUD / SCREENS ===================== */
 const FONT = '"Courier New", Courier, monospace';
 
 function setFont(g, size, weight) {
@@ -3877,8 +5294,18 @@ function drawVictory(g) {
    Owns level progression, lives, and the main loop.
    ============================================================ */
 const MAIN_LEVELS = [
-  { map: 0, name: 'WORLD 1-1', sub: 'GRASSLANDS' },
-  { map: 2, name: 'WORLD 2-1', sub: 'BOWSER CASTLE' }
+  { map: 0,  name: 'WORLD 1-1', sub: 'GRASSLANDS' },
+  { map: 2,  name: 'WORLD 1-2', sub: 'SUNLIT HILLS' },
+  { map: 3,  name: 'WORLD 1-3', sub: 'CRYSTAL CAVERN' },
+  { map: 4,  name: 'WORLD 1-4', sub: 'STONE CITADEL' },
+  { map: 5,  name: 'WORLD 2-1', sub: 'SKYWAY BRIDGES' },
+  { map: 6,  name: 'WORLD 2-2', sub: 'PIPE VALLEY' },
+  { map: 7,  name: 'WORLD 2-3', sub: 'ECHOING MINES' },
+  { map: 8,  name: 'WORLD 2-4', sub: 'MAGMA KEEP' },
+  { map: 9,  name: 'WORLD 3-1', sub: 'CANYON LEAPS' },
+  { map: 10, name: 'WORLD 3-2', sub: 'ABYSSAL GROTTO' },
+  { map: 11, name: 'WORLD 3-3', sub: 'BULLET GAUNTLET' },
+  { map: 12, name: 'WORLD 3-4', sub: "BOWSER'S THRONE" }
 ];
 
 game.mapIndex = 0;
@@ -4045,7 +5472,12 @@ function updatePlay(dt) {
 
   if (game.bossDefeated) {
     game.victoryTimer += dt;
-    if (game.victoryTimer > 2.6) showVictory();
+    if (game.victoryTimer > 2.6) {
+      game.bossDefeated = false;
+      game.victoryTimer = 0;
+      if (game.mainLevel + 1 < MAIN_LEVELS.length) nextLevel();
+      else showVictory();
+    }
   }
 }
 
@@ -4202,9 +5634,136 @@ window.addEventListener('load', () => {
   window.addEventListener('touchstart', kick, { once: true, passive: true });
   window.addEventListener('keydown', kick, { once: true });
 
-  // register Service Worker for full offline play (GitHub Pages / Add to Home Screen)
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+  // register Service Worker & automated update detection (GitHub Pages / Add to Home Screen)
+  if (location.protocol !== 'file:') {
+    const updateBanner = document.getElementById('update-banner');
+    const updateApplyBtn = document.getElementById('update-apply');
+    const updateDismissBtn = document.getElementById('update-dismiss');
+    let swReg = null;
+    let waitingWorker = null;
+    let initialDeploySig = null;
+    let dismissedSig = null;
+    let pendingSig = null;
+    let lastCheckAt = 0;
+    let reloading = false;
+    const CHECK_COOLDOWN_MS = 20000;
+    const CHECK_INTERVAL_MS = 5 * 60 * 1000;
+
+    const showUpdateBanner = (sig) => {
+      pendingSig = sig || 'sw-update';
+      if (dismissedSig === pendingSig) return;
+      if (updateBanner) updateBanner.classList.add('visible');
+    };
+
+    const applyUpdate = () => {
+      if (reloading) return;
+      if (updateApplyBtn) {
+        updateApplyBtn.disabled = true;
+        updateApplyBtn.textContent = 'UPDATING...';
+      }
+      if (waitingWorker) {
+        waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+        // fallback reload if controllerchange doesn't fire promptly
+        setTimeout(() => {
+          if (!reloading) {
+            reloading = true;
+            window.location.reload();
+          }
+        }, 1500);
+      } else {
+        reloading = true;
+        window.location.reload();
+      }
+    };
+
+    if (updateBanner) {
+      updateBanner.addEventListener('pointerdown', (e) => e.stopPropagation());
+      updateBanner.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    }
+    if (updateApplyBtn) {
+      updateApplyBtn.addEventListener('click', applyUpdate);
+    }
+    if (updateDismissBtn) {
+      updateDismissBtn.addEventListener('click', () => {
+        dismissedSig = pendingSig;
+        if (updateBanner) updateBanner.classList.remove('visible');
+      });
+    }
+
+    const fetchDeploySignature = () =>
+      fetch('./index.html', { method: 'HEAD', cache: 'no-store' })
+        .then((res) => {
+          if (!res || !res.ok) return null;
+          const sig = [
+            res.headers.get('etag') || '',
+            res.headers.get('last-modified') || '',
+            res.headers.get('content-length') || ''
+          ].join('|');
+          return sig === '||' ? null : sig;
+        })
+        .catch(() => null);
+
+    const checkForUpdates = (force) => {
+      if (!navigator.onLine) return;
+      const now = Date.now();
+      if (!force && now - lastCheckAt < CHECK_COOLDOWN_MS) return;
+      lastCheckAt = now;
+
+      if (swReg) {
+        swReg.update().catch(() => {});
+      }
+      fetchDeploySignature().then((sig) => {
+        if (!sig) return;
+        if (!initialDeploySig) {
+          initialDeploySig = sig;
+        } else if (sig !== initialDeploySig) {
+          showUpdateBanner(sig);
+        }
+      });
+    };
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (reloading) return;
+        reloading = true;
+        window.location.reload();
+      });
+
+      const trackInstalling = (worker) => {
+        if (!worker) return;
+        worker.addEventListener('statechange', () => {
+          if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+            waitingWorker = worker;
+            showUpdateBanner('sw-waiting');
+          }
+        });
+      };
+
+      navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' })
+        .then((reg) => {
+          swReg = reg;
+          if (reg.waiting && navigator.serviceWorker.controller) {
+            waitingWorker = reg.waiting;
+            showUpdateBanner('sw-waiting');
+          }
+          if (reg.installing) trackInstalling(reg.installing);
+          reg.addEventListener('updatefound', () => trackInstalling(reg.installing));
+        })
+        .catch(() => {});
+    }
+
+    // Record initial GitHub Pages deployment signature & re-check on resume / reconnect / interval
+    fetchDeploySignature().then((sig) => { if (sig) initialDeploySig = sig; });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkForUpdates(false);
+    });
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) checkForUpdates(true);
+    });
+    window.addEventListener('online', () => checkForUpdates(true));
+    setInterval(() => {
+      if (document.visibilityState === 'visible') checkForUpdates(false);
+    }, CHECK_INTERVAL_MS);
   }
 });
 
